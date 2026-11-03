@@ -30,7 +30,10 @@ inline void Predict<MotionModel_, CovarianceMatrixPolicy_>::run(const value_type
   // Covariance prediction
   if constexpr (CovarianceMatrixPolicy_::is_factored)
   {
-    if (egoMotion.getDisplacementCog().vec.isZeros())
+    if (egoMotion.getDisplacementCog().vec.isZeros() &&
+        egoMotion.getDisplacementCog().cov.D().at_unsafe(EgoMotionType::DS_X) == static_cast<value_type>(0) &&
+        egoMotion.getDisplacementCog().cov.D().at_unsafe(EgoMotionType::DS_Y) == static_cast<value_type>(0) &&
+        egoMotion.getDisplacementCog().cov.D().at_unsafe(EgoMotionType::DS_PSI) == static_cast<value_type>(0))
     {
       filter.predictCovariance(P, data.AGo, data.G, data.Q);
     }
@@ -74,7 +77,10 @@ inline void Predict<MotionModel_, CovarianceMatrixPolicy_>::run(const value_type
   // the transformation needs the NEW information matrix Y_k+1
   if constexpr (CovarianceMatrixPolicy_::is_factored)
   {
-    if (egoMotion.getDisplacementCog().vec.isZeros())
+    if (egoMotion.getDisplacementCog().vec.isZeros() &&
+        egoMotion.getDisplacementCog().cov.D().at_unsafe(EgoMotionType::DS_X) == static_cast<value_type>(0) &&
+        egoMotion.getDisplacementCog().cov.D().at_unsafe(EgoMotionType::DS_Y) == static_cast<value_type>(0) &&
+        egoMotion.getDisplacementCog().cov.D().at_unsafe(EgoMotionType::DS_PSI) == static_cast<value_type>(0))
     {
       filter.predictCovariance(Y, data.AGo, data.G, data.Q);
     }
@@ -85,8 +91,7 @@ inline void Predict<MotionModel_, CovarianceMatrixPolicy_>::run(const value_type
   }
   else
   {
-    if (egoMotion.getDisplacementCog().vec.isZeros()) // TODO(matthias): is this really correct, Yes: because we are checking if
-                                                      // the displacement vector is all zeros without tolerances!
+    if (egoMotion.getDisplacementCog().vec.isZeros() && egoMotion.getDisplacementCog().cov.isZeros())
     {
       // filter prediction step with zero ego motion
       filter.predictCovariance(Y, data.A, data.G, data.Q);

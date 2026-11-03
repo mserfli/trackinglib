@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 # 1. Define the list of test source files
 set(TEST_SOURCES
+    motion/test_ego_compensation_regression.cpp
     motion/test_checked_model_factories.cpp
     math/test_checked_primitive_factories.cpp
     math/test_checked_covariance_factories.cpp

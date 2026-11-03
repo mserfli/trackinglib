@@ -3,6 +3,8 @@
 
 #include "motion/motion_model_ca.h"
 
+#include <cmath>
+
 #include "motion/state_cov_converter.hpp" // IWYU pragma: keep
 #include "motion/state_vec_converter.hpp" // IWYU pragma: keep
 
@@ -58,7 +60,7 @@ void MotionModelCA<CovarianceMatrixPolicy_>::computeEgoMotionCompensationMatrice
   Ge.at_unsafe(X, EgoMotionType::DS_Y)    = -sinDeltaPsiEgo;
   Ge.at_unsafe(X, EgoMotionType::DS_PSI)  = (x0 * cosDeltaPsiEgo) + (x1 * sinDeltaPsiEgo);
   Ge.at_unsafe(Y, EgoMotionType::DS_X)    = sinDeltaPsiEgo;
-  Ge.at_unsafe(Y, EgoMotionType::DS_Y)    = cosDeltaPsiEgo;
+  Ge.at_unsafe(Y, EgoMotionType::DS_Y)    = -cosDeltaPsiEgo;
   Ge.at_unsafe(Y, EgoMotionType::DS_PSI)  = -(x0 * sinDeltaPsiEgo) + (x1 * cosDeltaPsiEgo);
   Ge.at_unsafe(VX, EgoMotionType::DS_PSI) = -(vx * sinDeltaPsiEgo) + (vy * cosDeltaPsiEgo);
   Ge.at_unsafe(VY, EgoMotionType::DS_PSI) = -(vx * cosDeltaPsiEgo) - (vy * sinDeltaPsiEgo);
@@ -69,30 +71,56 @@ void MotionModelCA<CovarianceMatrixPolicy_>::computeEgoMotionCompensationMatrice
 template <typename CovarianceMatrixPolicy_>
 void MotionModelCA<CovarianceMatrixPolicy_>::compensateState(const EgoMotionType& egoMotion)
 {
-  value_type& x  = this->operator[](StateDefCA::X);
-  value_type& y  = this->operator[](StateDefCA::Y);
-  value_type& vx = this->operator[](StateDefCA::VX);
-  value_type& vy = this->operator[](StateDefCA::VY);
-  value_type& ax = this->operator[](StateDefCA::AX);
-  value_type& ay = this->operator[](StateDefCA::AY);
+  compensateState(this->getVecForInternalUse(), this->getVec(), egoMotion.getDisplacementCog().vec, egoMotion.getGeometry());
+}
 
-  // translate and rotate position
-  egoMotion.compensatePosition(x, y, x, y);
+template <typename CovarianceMatrixPolicy_>
+void MotionModelCA<CovarianceMatrixPolicy_>::compensateState(StateVec&                                      result,
+                                                             const StateVec&                                state,
+                                                             const typename EgoMotionType::DisplacementVec& displacement,
+                                                             const typename EgoMotionType::Geometry&        geometry) const
+{
+  result         = state;
+  value_type& x  = result.at_unsafe(StateDefCA::X);
+  value_type& y  = result.at_unsafe(StateDefCA::Y);
+  value_type& vx = result.at_unsafe(StateDefCA::VX);
+  value_type& vy = result.at_unsafe(StateDefCA::VY);
+  value_type& ax = result.at_unsafe(StateDefCA::AX);
+  value_type& ay = result.at_unsafe(StateDefCA::AY);
+
+  const value_type psi = displacement.at_unsafe(EgoMotionType::DS_PSI);
+  const value_type c   = std::cos(psi);
+  const value_type s   = std::sin(psi);
+  const value_type tx  = x + geometry.distCog2Ego - displacement.at_unsafe(EgoMotionType::DS_X);
+  const value_type ty  = y - displacement.at_unsafe(EgoMotionType::DS_Y);
+  x                    = c * tx + s * ty - geometry.distCog2Ego;
+  y                    = -s * tx + c * ty;
   // rotate velocity and acceleration
-  egoMotion.compensateDirection(vx, vy, vx, vy);
-  egoMotion.compensateDirection(ax, ay, ax, ay);
+  const value_type oldvx = vx;
+  vx                     = c * vx + s * vy;
+  vy                     = -s * oldvx + c * vy;
+  const value_type oldax = ax;
+  ax                     = c * ax + s * ay;
+  ay                     = -s * oldax + c * ay;
 }
 
 template <typename CovarianceMatrixPolicy_>
 void MotionModelCA<CovarianceMatrixPolicy_>::applyProcessModel(const value_type dt)
 {
-  const StateVec& stateVec = this->getVec();
+  applyProcessModel(this->getVecForInternalUse(), this->getVec(), dt);
+}
+
+template <typename CovarianceMatrixPolicy_>
+void MotionModelCA<CovarianceMatrixPolicy_>::applyProcessModel(StateVec& result, const StateVec& state, const value_type dt) const
+{
+  result                   = state;
+  const StateVec& stateVec = result;
   const auto      halfDtSq = static_cast<value_type>(0.5) * dt * dt;
 
-  this->operator[](StateDefCA::X) += dt * stateVec.at_unsafe(StateDefCA::VX) + halfDtSq * stateVec.at_unsafe(StateDefCA::AX);
-  this->operator[](StateDefCA::Y) += dt * stateVec.at_unsafe(StateDefCA::VY) + halfDtSq * stateVec.at_unsafe(StateDefCA::AY);
-  this->operator[](StateDefCA::VX) += dt * stateVec.at_unsafe(StateDefCA::AX);
-  this->operator[](StateDefCA::VY) += dt * stateVec.at_unsafe(StateDefCA::AY);
+  result.at_unsafe(StateDefCA::X) += dt * stateVec.at_unsafe(StateDefCA::VX) + halfDtSq * stateVec.at_unsafe(StateDefCA::AX);
+  result.at_unsafe(StateDefCA::Y) += dt * stateVec.at_unsafe(StateDefCA::VY) + halfDtSq * stateVec.at_unsafe(StateDefCA::AY);
+  result.at_unsafe(StateDefCA::VX) += dt * stateVec.at_unsafe(StateDefCA::AX);
+  result.at_unsafe(StateDefCA::VY) += dt * stateVec.at_unsafe(StateDefCA::AY);
 }
 
 template <typename CovarianceMatrixPolicy_>

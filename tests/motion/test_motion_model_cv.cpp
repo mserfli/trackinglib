@@ -155,11 +155,13 @@ struct TestPredictCV
     auto expVecResult = MM::StateVecFromList({+9.9604310989, +1.9975004196, -0.5741304159, -0.0999583453});
     ASSERT_TRUE(expVecResult.has_value());
     auto expVec = expVecResult.value();
+    // Corrected float baseline, checked against the independent double finite-difference reference.
+    // Evidence: doc/analysis/unscented_filter_validation/task12/.
     auto expCovResult = MM::StateCovFromList({
-      {+5.2812027931,  +0.6238771081,  -0.2107825130,  -0.0224393737},
-      {+0.6238771081,  +1.4977520704,  -0.0224399883,  -0.0449210368},
-      {-0.2107825130,  -0.0224399883,  +1.0793461800,  +0.1765742004},
-      {-0.0224393737,  -0.0449210368,  +0.1765742004,  +0.6023279428}
+      {5.2812037468, 0.623877108097, -0.210779249668, -0.0224392171949},
+      {0.623877108097, 1.49775218964, -0.0224395859987, -0.0449210517108},
+      {-0.210779249668, -0.0224395859987, 1.07943820953, 0.17658239603},
+      {-0.0224392171949, -0.0449210517108, 0.17658239603, 0.602327942848},
     });
     ASSERT_TRUE(expCovResult.has_value());
     auto expCov = expCovResult.value();

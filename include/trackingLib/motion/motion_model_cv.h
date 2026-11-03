@@ -133,6 +133,34 @@ public:
   /// \param[in] dt         The delta time from last state to predicted state
   void applyProcessModel(const value_type dt);
 
+  /// \brief Evaluate the process on a physical state without mutating the model; aliasing is supported.
+  /// \param[out] result Predicted physical state
+  /// \param[in] state Physical input state
+  /// \param[in] dt Prediction interval
+  void applyProcessModel(StateVec& result, const StateVec& state, value_type dt) const;
+
+  /// \brief Transform a physical state for an explicit ego displacement; aliasing is supported.
+  /// \param[out] result Compensated physical state
+  /// \param[in] state Physical input state
+  /// \param[in] displacement COG displacement [dx,dy,dpsi]
+  /// \param[in] geometry Ego reference geometry
+  void compensateState(StateVec&                                      result,
+                       const StateVec&                                state,
+                       const typename EgoMotionType::DisplacementVec& displacement,
+                       const typename EgoMotionType::Geometry&        geometry) const;
+
+  /// \brief Prepare locally additive noise at the compensated pre-prediction state.
+  /// \param[out] G Disturbance projection
+  /// \param[out] Q Disturbance variances
+  /// \param[in] state Physical compensated state (unused for this Cartesian model)
+  /// \param[in] dt Prediction interval
+  void computeProcessNoise(ProcessNoiseMappingMatrix& G, ProcessNoiseDiagMatrix& Q, const StateVec& state, value_type dt) const
+  {
+    static_cast<void>(state);
+    computeQ(Q, dt);
+    computeG(G, dt);
+  }
+
   /// \brief Compute matrix A using the 1st order linearisation of the state transition from k to k+1
   /// \param[out] A         Linearisation of the state transition
   /// \param[in]  dt        The delta time from last state to predicted state

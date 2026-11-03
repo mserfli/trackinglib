@@ -6,6 +6,8 @@
 #include "env/ego_motion.h"
 #include "filter/information_filter.h"
 #include "filter/kalman_filter.h"
+#include "filter/unscented_information_filter.h"
+#include "filter/unscented_kalman_filter.h"
 #include "filter/update_mode.h"
 #include "math/linalg/contracts/covariance_matrix_policy_intf.h" // IWYU pragma: keep
 #include "math/linalg/conversions/covariance_matrix_conversions.hpp"
@@ -34,10 +36,12 @@ class IMotionModel
     , public base::contract::RequireAbstractIntf<IMotionModel<CovarianceMatrixPolicy_>>
 {
 public:
-  using value_type            = typename CovarianceMatrixPolicy_::value_type;
-  using EgoMotionType         = env::EgoMotion<CovarianceMatrixPolicy_>;
-  using KalmanFilterType      = filter::KalmanFilter<CovarianceMatrixPolicy_>;
-  using InformationFilterType = filter::InformationFilter<CovarianceMatrixPolicy_>;
+  using value_type                     = typename CovarianceMatrixPolicy_::value_type;
+  using EgoMotionType                  = env::EgoMotion<CovarianceMatrixPolicy_>;
+  using KalmanFilterType               = filter::KalmanFilter<CovarianceMatrixPolicy_>;
+  using InformationFilterType          = filter::InformationFilter<CovarianceMatrixPolicy_>;
+  using UnscentedKalmanFilterType      = filter::UnscentedKalmanFilter<CovarianceMatrixPolicy_>;
+  using UnscentedInformationFilterType = filter::UnscentedInformationFilter<CovarianceMatrixPolicy_>;
 
   // rule of 5 declarations
   IMotionModel()          = default;
@@ -86,15 +90,17 @@ class ExtendedMotionModel
     , public base::contract::RequireAbstractIntf<ExtendedMotionModel<MotionModel_, MotionModelTrait_>>
 {
 public:
-  using value_type             = typename MotionModelTrait_::value_type;
-  using StateDef               = typename MotionModelTrait_::StateDef;
-  using CovarianceMatrixPolicy = typename MotionModelTrait_::CovarianceMatrixPolicy;
-  using BaseIMotionModel       = IMotionModel<CovarianceMatrixPolicy>;
-  using EgoMotionType          = typename BaseIMotionModel::EgoMotionType;
-  using KalmanFilterType       = typename BaseIMotionModel::KalmanFilterType;
-  using InformationFilterType  = typename BaseIMotionModel::InformationFilterType;
-  using BaseGenericPredict     = generic::Predict<MotionModel_, typename MotionModelTrait_::CovarianceMatrixPolicy>;
-  using BaseStateMem           = StateMem<CovarianceMatrixPolicy, MotionModelTrait_::Size>;
+  using value_type                     = typename MotionModelTrait_::value_type;
+  using StateDef                       = typename MotionModelTrait_::StateDef;
+  using CovarianceMatrixPolicy         = typename MotionModelTrait_::CovarianceMatrixPolicy;
+  using BaseIMotionModel               = IMotionModel<CovarianceMatrixPolicy>;
+  using EgoMotionType                  = typename BaseIMotionModel::EgoMotionType;
+  using KalmanFilterType               = typename BaseIMotionModel::KalmanFilterType;
+  using InformationFilterType          = typename BaseIMotionModel::InformationFilterType;
+  using UnscentedKalmanFilterType      = typename BaseIMotionModel::UnscentedKalmanFilterType;
+  using UnscentedInformationFilterType = typename BaseIMotionModel::UnscentedInformationFilterType;
+  using BaseGenericPredict             = generic::Predict<MotionModel_, typename MotionModelTrait_::CovarianceMatrixPolicy>;
+  using BaseStateMem                   = StateMem<CovarianceMatrixPolicy, MotionModelTrait_::Size>;
   using typename BaseStateMem::StateCov;
   using typename BaseStateMem::StateVec;
 
@@ -210,6 +216,48 @@ public:
   {
     BaseGenericPredict::run(dt, filter, egoMotion);
   }
+
+  /// \brief Reserved checked unscented prediction dispatch on physical x,P; defined in later integration tasks.
+  /// \param[in] dt Prediction interval
+  /// \param[in] filter Unscented filter configuration
+  /// \param[in] egoMotion Ego motion and uncertainty
+  /// \return Success or a numerical/configuration error; failure leaves both stored objects unchanged
+  auto predict(value_type                       dt,
+               const UnscentedKalmanFilterType& filter,
+               const EgoMotionType&             egoMotion) -> tl::expected<void, math::Errors>;
+
+  /// \brief Reserved joint-moment unscented measurement dispatch on physical x,P.
+  /// \tparam UpdateMode_ Block for full or Sequential for full/UD
+  /// \tparam ObservationModels_ Concrete observation types
+  /// \param[in] filter Unscented filter configuration
+  /// \param[in] egoMotion Sensor platform motion
+  /// \param[in] observationModels Observations to stack before correction
+  /// \return Success or an error, committing vector and matrix together only on success
+  template <typename UpdateMode_ = filter::update_mode::Default<CovarianceMatrixPolicy>, typename... ObservationModels_>
+  auto update(const UnscentedKalmanFilterType& filter,
+              const EgoMotionType&             egoMotion,
+              const ObservationModels_&... observationModels) -> tl::expected<void, math::Errors>;
+
+  /// \brief Reserved checked unscented prediction dispatch on information y,Y; defined in later integration tasks.
+  /// \param[in] dt Prediction interval
+  /// \param[in] filter Unscented filter configuration
+  /// \param[in] egoMotion Ego motion and uncertainty
+  /// \return Success or a numerical/configuration error; failure leaves both stored objects unchanged
+  auto predict(value_type                            dt,
+               const UnscentedInformationFilterType& filter,
+               const EgoMotionType&                  egoMotion) -> tl::expected<void, math::Errors>;
+
+  /// \brief Reserved joint-moment unscented measurement dispatch on information y,Y.
+  /// \tparam UpdateMode_ Block for full or Sequential for full/UD
+  /// \tparam ObservationModels_ Concrete observation types
+  /// \param[in] filter Unscented filter configuration
+  /// \param[in] egoMotion Sensor platform motion
+  /// \param[in] observationModels Observations to stack before correction
+  /// \return Success or an error, committing vector and matrix together only on success
+  template <typename UpdateMode_ = filter::update_mode::Default<CovarianceMatrixPolicy>, typename... ObservationModels_>
+  auto update(const UnscentedInformationFilterType& filter,
+              const EgoMotionType&                  egoMotion,
+              const ObservationModels_&... observationModels) -> tl::expected<void, math::Errors>;
 
   /// \brief Kalman measurement update of the underlying MotionModel (state space)
   ///
