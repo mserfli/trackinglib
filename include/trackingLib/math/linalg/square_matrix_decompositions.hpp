@@ -171,39 +171,175 @@ inline auto SquareMatrix<ValueType_, Size_, IsRowMajor_>::decomposeLDLT() const
   return tl::unexpected<Errors>{Errors::matrix_not_symmetric};
 }
 
-// UDUT decomposition
+namespace detail
+{
+/// \brief Store an eliminated UD entry using the selected pivot policy.
+/// \tparam Checked Enable validation or preserve legacy arithmetic.
+/// \tparam T Scalar.
+/// \tparam N Dimension.
+/// \tparam RowMajor Storage layout.
+/// \param[in,out] u Upper candidate.
+/// \param[in,out] d Diagonal candidate.
+/// \param[in,out] report Diagnostics.
+/// \param[in] sigma Eliminated entry.
+/// \param[in] scale Sum of absolute pivot terms.
+/// \param[in] row Entry row.
+/// \param[in] col Entry column.
+/// \param[in] options Recovery limits.
+/// \param[in] semidefinite Preserve exact zero noise pivots.
+template <bool Checked, typename T, sint32 N, bool RowMajor>
+auto storeUpperEntry(TriangularMatrix<T, N, false, RowMajor>& u,
+                     DiagonalMatrix<T, N>&                    d,
+                     NumericalReport<T>&                      report,
+                     T                                        sigma,
+                     T                                        scale,
+                     sint32                                   row,
+                     sint32                                   col,
+                     const NumericalOptions<T>&               options,
+                     bool                                     semidefinite) -> tl::expected<void, Errors>
+{
+  if constexpr (Checked)
+  {
+    if (!std::isfinite(sigma))
+    {
+      return report.reject(NumericalStage::decomposition, Errors::nonfinite_arithmetic);
+    }
+  }
+  if (row == col)
+  {
+    if constexpr (Checked)
+    {
+      auto status = checkedPivot(sigma, report, scale, N, col, NumericalStage::decomposition, options, semidefinite);
+      if (!status)
+      {
+        return status;
+      }
+      d.at_unsafe(col) = sigma;
+    }
+    else
+    {
+      d.at_unsafe(col) = std::max(sigma, std::numeric_limits<T>::epsilon());
+    }
+    u.at_unsafe(col, col) = static_cast<T>(1.0);
+  }
+  else
+  {
+    if constexpr (Checked)
+    {
+      if (d.at_unsafe(col) == T{0} && sigma != T{0})
+      {
+        return report.reject(NumericalStage::decomposition, Errors::matrix_not_positive_definite);
+      }
+      u.at_unsafe(row, col) = d.at_unsafe(col) == T{0} ? T{0} : sigma / d.at_unsafe(col);
+      if (!std::isfinite(u.at_unsafe(row, col)))
+      {
+        return report.reject(NumericalStage::decomposition, Errors::nonfinite_arithmetic);
+      }
+    }
+    else
+    {
+      u.at_unsafe(row, col) = sigma / d.at_unsafe(col);
+    }
+  }
+  return {};
+}
+/// \brief Shared reverse UD elimination, retaining the legacy evaluation order.
+/// \tparam Checked Enable finite and bounded-pivot validation.
+/// \tparam T Scalar.
+/// \tparam N Dimension.
+/// \tparam RowMajor Storage layout.
+/// \param[out] u Upper factor scratch.
+/// \param[out] d Diagonal factor scratch.
+/// \param[in,out] report Diagnostics.
+/// \param[in] matrix Matrix to factor.
+/// \param[in] options Recovery limits.
+/// \param[in] semidefinite Allow exact zero noise pivots.
+template <bool Checked, typename T, sint32 N, bool RowMajor>
+auto decomposeUpper(TriangularMatrix<T, N, false, RowMajor>& u,
+                    DiagonalMatrix<T, N>&                    d,
+                    NumericalReport<T>&                      report,
+                    const SquareMatrix<T, N, RowMajor>&      matrix,
+                    const NumericalOptions<T>&               options,
+                    bool                                     semidefinite) -> tl::expected<void, Errors>
+{
+  for (sint32 j = N - 1; j >= 0; --j)
+  {
+    for (sint32 i = j; i >= 0; --i)
+    {
+      T sigma = matrix.at_unsafe(i, j);
+      T scale = std::abs(sigma);
+      for (sint32 k = j + 1; k < N; ++k)
+      {
+        const T term = u.at_unsafe(i, k) * d.at_unsafe(k) * u.at_unsafe(j, k);
+        sigma -= term;
+        if constexpr (Checked)
+        {
+          scale += std::abs(term);
+        }
+      }
+      auto status = storeUpperEntry<Checked>(u, d, report, sigma, scale, i, j, options, semidefinite);
+      if (!status)
+      {
+        return status;
+      }
+    }
+  }
+  return {};
+}
+} // namespace detail
+
 template <typename ValueType_, sint32 Size_, bool IsRowMajor_>
 inline auto SquareMatrix<ValueType_, Size_, IsRowMajor_>::decomposeUDUT() const noexcept
     -> tl::expected<std::pair<TriangularMatrix<ValueType_, Size_, false, IsRowMajor_>, DiagonalMatrix<ValueType_, Size_>>, Errors>
 {
-  if (isSymmetric())
+  if (!isSymmetric())
   {
-    const auto&                                             P = *this;
-    TriangularMatrix<ValueType_, Size_, false, IsRowMajor_> U{};
-    DiagonalMatrix<ValueType_, Size_>                       D{};
-    for (sint32 j = Size_ - 1; j >= 0; --j)
+    return tl::unexpected<Errors>{Errors::matrix_not_symmetric};
+  }
+  TriangularMatrix<ValueType_, Size_, false, IsRowMajor_> u{};
+  DiagonalMatrix<ValueType_, Size_>                       d{};
+  NumericalReport<ValueType_>                             report{};
+  static_cast<void>(detail::decomposeUpper<false>(u, d, report, *this, NumericalOptions<ValueType_>{}, false));
+  return std::make_pair(std::move(u), std::move(d));
+}
+
+template <typename ValueType_, sint32 Size_, bool IsRowMajor_>
+auto SquareMatrix<ValueType_, Size_, IsRowMajor_>::decomposeUDUT_checked(
+    TriangularMatrix<ValueType_, Size_, false, IsRowMajor_>& u,
+    DiagonalMatrix<ValueType_, Size_>&                       d,
+    NumericalReport<ValueType_>&                             report,
+    const NumericalOptions<ValueType_>&                      options,
+    bool                                                     semidefinite) const -> tl::expected<void, Errors>
+{
+  if (!detail::validOptions(options))
+  {
+    return report.reject(NumericalStage::decomposition, Errors::invalid_numerical_policy);
+  }
+  for (sint32 i = 0; i < Size_; ++i)
+  {
+    for (sint32 j = 0; j < Size_; ++j)
     {
-      for (sint32 i = j; i >= 0; --i)
+      if (!std::isfinite(this->at_unsafe(i, j)))
       {
-        auto sigma = P.at_unsafe(i, j);
-        for (sint32 k = j + 1; k < Size_; ++k)
-        {
-          sigma -= U.at_unsafe(i, k) * D.at_unsafe(k) * U.at_unsafe(j, k);
-        }
-        if (i == j)
-        {
-          D.at_unsafe(j)    = std::max(sigma, std::numeric_limits<ValueType_>::epsilon());
-          U.at_unsafe(j, j) = static_cast<ValueType_>(1.0);
-        }
-        else
-        {
-          U.at_unsafe(i, j) = sigma / D.at_unsafe(j);
-        }
+        return report.reject(NumericalStage::decomposition, Errors::nonfinite_input);
+      }
+      if (this->at_unsafe(i, j) != this->at_unsafe(j, i))
+      {
+        return report.reject(NumericalStage::decomposition, Errors::matrix_not_symmetric);
       }
     }
-    return std::make_pair(std::move(U), std::move(D));
   }
-  return tl::unexpected<Errors>{Errors::matrix_not_symmetric};
+  TriangularMatrix<ValueType_, Size_, false, IsRowMajor_> candidateU{};
+  DiagonalMatrix<ValueType_, Size_>                       candidateD{};
+  auto status = detail::decomposeUpper<true>(candidateU, candidateD, report, *this, options, semidefinite);
+  if (!status)
+  {
+    return status;
+  }
+  u                = candidateU;
+  d                = candidateD;
+  report.committed = true;
+  return {};
 }
 
 } // namespace math

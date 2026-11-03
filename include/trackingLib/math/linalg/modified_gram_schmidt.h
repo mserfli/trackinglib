@@ -2,6 +2,7 @@
 #define EAB4F7E8_4154_4054_AA4E_CFE8C4C007EA
 
 #include "base/first_include.h" // IWYU pragma: keep
+#include "math/linalg/numerical_policy.h"
 
 namespace tracking
 {
@@ -98,6 +99,24 @@ public:
                   const SquareMatrix<ValueType_, Size_, true>&      Phi,
                   const Matrix<ValueType_, Size_, SizeQ_, true>&    G,
                   const DiagonalMatrix<ValueType_, SizeQ_>&         Q);
+
+  /// \brief Factor positive weighted columns before applying signed negative columns.
+  /// \tparam Columns Number of columns.
+  /// \param[out] u Unit upper output, unchanged on failure.
+  /// \param[out] d Diagonal output, unchanged on failure.
+  /// \param[in,out] report Mandatory diagnostic accumulator.
+  /// \param[in] columns Deviation or noise columns.
+  /// \param[in] weights Signed column weights.
+  /// \param[in] options Recovery policy.
+  /// \param[in] semidefinite Allow exact zero noise pivots (negative weights disallowed).
+  template <sint32 Columns>
+  static auto run_checked(TriangularMatrix<ValueType_, Size_, false, true>& u,
+                          DiagonalMatrix<ValueType_, Size_>&                d,
+                          NumericalReport<ValueType_>&                      report,
+                          const Matrix<ValueType_, Size_, Columns, true>&   columns,
+                          const DiagonalMatrix<ValueType_, Columns>&        weights,
+                          const NumericalOptions<ValueType_>&               options      = {},
+                          bool                                              semidefinite = false) -> tl::expected<void, Errors>;
 
   /// \brief Contract to restrict usage on floating-point value types
   static_assert(std::is_floating_point_v<ValueType_>, "ModifiedGramSchmidt requires floating-point value types");

@@ -4,8 +4,10 @@
 #include "math/linalg/covariance_matrix_full.h"
 
 #include "math/linalg/errors.h"
-#include "math/linalg/square_matrix.hpp"     // IWYU pragma: keep
-#include "math/linalg/triangular_matrix.hpp" // IWYU pragma: keep
+#include "math/linalg/modified_gram_schmidt.hpp" // IWYU pragma: keep -- Weighted factorization.
+#include "math/linalg/rank1_update.hpp"          // IWYU pragma: keep -- Signed modifications.
+#include "math/linalg/square_matrix.hpp"         // IWYU pragma: keep
+#include "math/linalg/triangular_matrix.hpp"     // IWYU pragma: keep
 
 namespace tracking
 {
@@ -101,6 +103,98 @@ inline void CovarianceMatrixFull<ValueType_, Size_>::setVariance(const sint32 id
     BaseSquareMatrix::at_unsafe(j, idx) = zero;
   }
   BaseSquareMatrix::at_unsafe(idx, idx) = val;
+}
+
+namespace detail
+{
+/// \brief Compose a full-policy result from factors, mirroring each upper element exactly.
+/// \tparam T Scalar.
+/// \tparam N Dimension.
+/// \param[out] output Full matrix, unchanged on failure.
+/// \param[in,out] report Diagnostics.
+/// \param[in] u Unit upper factor.
+/// \param[in] d Strictly positive diagonal.
+template <typename T, sint32 N>
+auto composeUpper_checked(CovarianceMatrixFull<T, N>&                output,
+                          NumericalReport<T>&                        report,
+                          const TriangularMatrix<T, N, false, true>& u,
+                          const DiagonalMatrix<T, N>&                d) -> tl::expected<void, Errors>
+{
+  CovarianceMatrixFull<T, N> candidate{};
+  for (sint32 i = 0; i < N; ++i)
+  {
+    if (u.at_unsafe(i, i) != T{1})
+    {
+      return report.reject(NumericalStage::conversion, Errors::matrix_not_unit_upper_triangular);
+    }
+    for (sint32 j = i; j < N; ++j)
+    {
+      T value{};
+      for (sint32 k = j; k < N; ++k)
+      {
+        if (!std::isfinite(u.at_unsafe(i, k)) || !std::isfinite(u.at_unsafe(j, k)) || !std::isfinite(d.at_unsafe(k)))
+        {
+          return report.reject(NumericalStage::conversion, Errors::nonfinite_input);
+        }
+        if (d.at_unsafe(k) <= T{0})
+        {
+          return report.reject(NumericalStage::conversion, Errors::matrix_not_positive_definite);
+        }
+        value += u.at_unsafe(i, k) * d.at_unsafe(k) * u.at_unsafe(j, k);
+      }
+      if (!std::isfinite(value))
+      {
+        return report.reject(NumericalStage::conversion, Errors::nonfinite_arithmetic);
+      }
+      candidate.at_unsafe(i, j) = value;
+      candidate.at_unsafe(j, i) = value;
+    }
+  }
+  output           = candidate;
+  report.committed = true;
+  return {};
+}
+} // namespace detail
+
+template <typename ValueType_, sint32 Size_>
+template <sint32 Columns>
+auto CovarianceMatrixFull<ValueType_, Size_>::assignWeighted_checked(NumericalReport<ValueType_>&                    report,
+                                                                     const Matrix<ValueType_, Size_, Columns, true>& columns,
+                                                                     const DiagonalMatrix<ValueType_, Columns>&      weights,
+                                                                     const NumericalOptions<ValueType_>&             options)
+    -> tl::expected<void, Errors>
+{
+  TriangularMatrix<ValueType_, Size_, false, true> u{};
+  DiagonalMatrix<ValueType_, Size_>                d{};
+  auto status = ModifiedGramSchmidt<ValueType_, Size_>::run_checked(u, d, report, columns, weights, options);
+  if (!status)
+  {
+    return status;
+  }
+  return detail::composeUpper_checked(*this, report, u, d);
+}
+
+template <typename ValueType_, sint32 Size_>
+auto CovarianceMatrixFull<ValueType_, Size_>::rank1Update_checked(NumericalReport<ValueType_>&        report,
+                                                                  ValueType_                          weight,
+                                                                  const Vector<ValueType_, Size_>&    column,
+                                                                  const NumericalOptions<ValueType_>& options)
+    -> tl::expected<void, Errors>
+{
+  TriangularMatrix<ValueType_, Size_, false, true> u{};
+  DiagonalMatrix<ValueType_, Size_>                d{};
+  // Initial matrices are always validated strictly, even when recovery is enabled.
+  auto status = this->decomposeUDUT_checked(u, d, report);
+  if (!status)
+  {
+    return status;
+  }
+  status = Rank1Update<ValueType_, Size_, true>::run_checked(u, d, report, weight, column, options);
+  if (!status)
+  {
+    return status;
+  }
+  return detail::composeUpper_checked(*this, report, u, d);
 }
 
 } // namespace math

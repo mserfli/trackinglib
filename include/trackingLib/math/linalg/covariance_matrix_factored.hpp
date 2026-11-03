@@ -231,6 +231,27 @@ inline void CovarianceMatrixFactored<ValueType_, Size_>::D(const sint32 idx, con
   assert(val > static_cast<ValueType_>(0.0) && "Expected variance value greater than 0.0");
   _d.at_unsafe(idx) = val;
 }
+template <typename ValueType_, sint32 Size_>
+template <sint32 Columns>
+auto CovarianceMatrixFactored<ValueType_, Size_>::assignWeighted_checked(NumericalReport<ValueType_>&                    report,
+                                                                         const Matrix<ValueType_, Size_, Columns, true>& columns,
+                                                                         const DiagonalMatrix<ValueType_, Columns>&      weights,
+                                                                         const NumericalOptions<ValueType_>&             options)
+    -> tl::expected<void, Errors>
+{
+  return ModifiedGramSchmidt<ValueType_, Size_>::run_checked(_u, _d, report, columns, weights, options);
+}
+
+template <typename ValueType_, sint32 Size_>
+auto CovarianceMatrixFactored<ValueType_, Size_>::rank1Update_checked(NumericalReport<ValueType_>&        report,
+                                                                      ValueType_                          weight,
+                                                                      const Vector<ValueType_, Size_>&    column,
+                                                                      const NumericalOptions<ValueType_>& options)
+    -> tl::expected<void, Errors>
+{
+  return Rank1Update<ValueType_, Size_, true>::run_checked(_u, _d, report, weight, column, options);
+}
+
 } // namespace math
 } // namespace tracking
 

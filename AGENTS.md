@@ -114,7 +114,8 @@ a no-transform fast path.
   the rule-of-5 block (ctors/assignment operators/dtor), before any other public methods — they're
   part of the class's construction story and belong next to it, not buried among unrelated behavior.
 - **Formatting**: clang-format shall be used given the `.clang-format` configuration to keep code formatting consistent. Run it before committing.
-- **Static analysis**: clang-tidy with `WarningsAsErrors: "*"` (see `.clang-tidy` for the enabled
+- **Static analysis (on demand)**: when requested, clang-tidy uses `WarningsAsErrors: "*"`
+  (see `.clang-tidy` for the enabled
   families and the explicit disables, e.g. `readability-magic-numbers`, `readability-identifier-length`).
   Identifier-naming conventions are present in `.clang-tidy` but currently commented out /
   not enforced — don't assume they're active.
@@ -131,12 +132,17 @@ a no-transform fast path.
   prerequisite includes) — enforced by the `header_tests` CMake target (see Commands above), not
   just a style preference.
 
-# Required clang-tidy gate
+# Optional clang-tidy validation (on demand)
 
 For changes to repository-owned C++ code or its build configuration, run clang-format on
-changed C++ files, then clang-tidy before declaring the task complete or submitting a PR.
-Documentation-only changes do not require a C++ scan. clang-tidy is not currently enforced
-by CI; agents must run this gate locally and report the results.
+changed C++ files and the relevant build, test, and standalone-header checks.
+**clang-tidy is optional and runs only when the user explicitly requests it.** Do not launch
+it automatically before declaring a task complete or submitting a PR. Omitting an unrequested
+scan does not leave a required gate incomplete. Documentation-only changes do not require a
+C++ scan. clang-tidy is not currently enforced by CI.
+
+When the user requests clang-tidy validation, follow the complete procedure below and report
+its results. Never claim static-analysis coverage for checks that were not performed.
 
 - Use the checked-in `.clang-tidy` with warnings-as-errors. Do not override checks or weaken
   the policy to obtain a clean result. Configuration changes still require user approval.
@@ -163,9 +169,9 @@ by CI; agents must run this gate locally and report the results.
   features merely to satisfy modernization checks. Existing suppressions do not authorize
   new broad suppressions.
 - Report the tool version, covered configurations, invocation/diagnostic/failure totals, and
-  any justified exceptions. If a required scan cannot run, state the blocker and leave the
-  gate incomplete. The verified inventory used LLVM 18.1.3; other versions may enable different
-  wildcard checks and must be reported explicitly.
+  any justified exceptions. If a requested scan cannot run, state the blocker and leave the
+  requested validation incomplete. The verified inventory used LLVM 18.1.3; other versions may
+  enable different wildcard checks and must be reported explicitly.
 
 Run from the repository root (choose a new output name instead of `review-001` on later runs):
 

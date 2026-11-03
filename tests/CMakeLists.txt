@@ -4,6 +4,7 @@ cmake_minimum_required(VERSION 3.24)
 set(TEST_SOURCES
     motion/test_ego_compensation_regression.cpp
     motion/test_checked_model_factories.cpp
+    math/test_unscented_primitives.cpp
     math/test_checked_primitive_factories.cpp
     math/test_checked_covariance_factories.cpp
     math/test_functions.cpp
@@ -75,8 +76,9 @@ endforeach()
 
 # Exercise public factory instantiations without the test-only access macros or
 # GoogleTest. Keep exceptions-disabled flags local to these smoke executables.
-foreach(smoke_target factory_smoke factory_smoke_ndebug)
-    add_executable(${smoke_target} factory_smoke.cpp)
+foreach(smoke_target factory_smoke factory_smoke_ndebug unscented_smoke unscented_smoke_ndebug)
+    string(REGEX REPLACE "_ndebug$" "" smoke_source "${smoke_target}")
+    add_executable(${smoke_target} ${smoke_source}.cpp)
     target_include_directories(${smoke_target} PRIVATE ${PROJECT_SOURCE_DIR}/include)
     # expected v1.0.0 leaves its exception argument unused with -fno-exceptions.
     # Treat dependency headers as system headers on these targets only.
@@ -89,6 +91,7 @@ foreach(smoke_target factory_smoke factory_smoke_ndebug)
     list(APPEND ALL_TEST_EXECUTABLES ${smoke_target})
 endforeach()
 target_compile_definitions(factory_smoke_ndebug PRIVATE NDEBUG)
+target_compile_definitions(unscented_smoke_ndebug PRIVATE NDEBUG)
 
 # 3. Setup unified coverage
 # By using 'ctest' as the EXECUTABLE, lcov will collect data from all 
