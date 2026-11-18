@@ -2,7 +2,6 @@
 #define E23E9AC4_E199_4264_B0DB_0DE4B42F3447
 
 #include "base/first_include.h" // IWYU pragma: keep
-#include "math/linalg/numerical_policy.h"
 
 namespace tracking
 {
@@ -95,20 +94,6 @@ public:
                   DiagonalMatrix<ValueType_, Size_>&                      d,
                   ValueType_                                              c,
                   Vector<ValueType_, Size_>                               x);
-
-  /// \brief Atomic signed update; strict by default, with mandatory diagnostics.
-  /// \param[in,out] u Unit upper factor.
-  /// \param[in,out] d Positive diagonal factor.
-  /// \param[in,out] report Diagnostic accumulator.
-  /// \param[in] c Signed weight.
-  /// \param[in] x Column to accumulate.
-  /// \param[in] options Recovery limits.
-  static auto run_checked(TriangularMatrix<ValueType_, Size_, false, IsRowMajor_>& u,
-                          DiagonalMatrix<ValueType_, Size_>&                       d,
-                          NumericalReport<ValueType_>&                             report,
-                          ValueType_                                               c,
-                          Vector<ValueType_, Size_>                                x,
-                          const NumericalOptions<ValueType_>&                      options = {}) -> tl::expected<void, Errors>;
 
   /// \brief Contract to restrict usage on floating-point value types
   static_assert(std::is_floating_point_v<ValueType_>, "Rank1Update requires floating-point value types");

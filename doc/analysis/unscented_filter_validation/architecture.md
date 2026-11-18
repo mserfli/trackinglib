@@ -1,9 +1,9 @@
-# Unscented integration architecture
+# Unscented integration architecture (tasks 1–2)
 
 This is the API contract for tasks 3–9 of
 [the integration plan](../../../plans/recent/ukf-uif-library-integration.md).
 The forward hooks and dispatch declarations exist; UKF/UIF are incomplete types,
-not runnable filters yet. Shared task-3 primitives are implemented and validated; runnable filters remain tasks 4–9.
+not runnable filters yet. No unscented numerical implementation is claimed.
 The plan's simple-scenario acceptance matrix is adopted before implementation.
 
 ## Public types and construction
@@ -68,12 +68,7 @@ New checked operations calculate into candidate vector/matrix storage and commit
 only after every check succeeds. Append specific errors for nonfinite inputs,
 invalid transform settings, ambiguous angular chart, invalid solve and failed
 signed downdate; retain all existing enum values. Nonpositive prior pivots use
-matrix_not_positive_definite. Strict mode applies no repair. Explicit bounded recovery is permitted only for
-computed candidates, with mandatory diagnostics, precision-scaled limits and a
-finite intervention budget. Initial priors remain strictly validated. The
-[task-3 numerical contract](task3/README.md) specifies the exact repair rule,
-limits, report lifecycle, angular chart, and shared existing-storage kernels.
-No pseudoinverse or silent fallback is permitted.
+matrix_not_positive_definite. No jitter, clipping, pseudoinverse, or fallback.
 Check resulting factors, moments and arithmetic in Release as well as Debug.
 Finite input alone does not guarantee finite arithmetic. Legacy behavior and
 legacy conversion APIs remain intact.
@@ -125,7 +120,7 @@ Predict workspace owns joint points, transformed points, weights, root/factor
 scratch, candidate state, ego/noise columns and process projection. Update
 workspace owns state/observation clouds, means, deviations, rectangular Pxz,
 innovation factors, candidate storage and statistical residual columns. Exact
-byte counts will be recorded when filter workspaces are instantiated in tasks 4–7. Task 3 fixes primitive dimensions and fixed-size diagnostics.
+byte counts will be recorded when task 3 fixes the primitive types.
 Full policy defaults to Block, UD to Sequential; full Sequential is a reference
 using the same fixed joint moments. Reject UD Block at compile time. Whiten S
 for UKF and Omega for UIF, not merely R. Separately repeated nonlinear calls

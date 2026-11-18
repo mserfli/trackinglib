@@ -15,145 +15,53 @@ namespace tracking
 namespace math
 {
 
-namespace detail
-{
-/// \brief Shared upper rank-one recurrence, with legacy or checked pivot handling.
-/// \tparam Checked Select validation rather than legacy clamping.
-/// \tparam T Scalar.
-/// \tparam N Dimension.
-/// \tparam RowMajor Storage layout.
-/// \param[in,out] u Upper factor candidate.
-/// \param[in,out] d Diagonal candidate.
-/// \param[in,out] report Diagnostics.
-/// \param[in] c Signed weight.
-/// \param[in] x Update column.
-/// \param[in] options Recovery limits.
-template <bool Checked, typename T, sint32 N, bool RowMajor>
-auto upperRankOne(TriangularMatrix<T, N, false, RowMajor>& u,
-                  DiagonalMatrix<T, N>&                    d,
-                  NumericalReport<T>&                      report,
-                  T                                        c,
-                  Vector<T, N>                             x,
-                  const NumericalOptions<T>&               options) -> tl::expected<void, Errors>
-{
-  if (c == 0)
-  {
-    return {};
-  }
-  const T sign = (c > 0) ? +1 : -1;
-  c            = c * sign;
-  for (int j = N - 1; j >= 0; --j)
-  {
-    const T djj   = d.at_unsafe(j);
-    const T ujx   = x.at_unsafe(j);
-    T       gamma = djj + sign * c * pow<2>(ujx);
-    if constexpr (Checked)
-    {
-      auto status =
-          checkedPivot(gamma, report, std::abs(djj) + std::abs(c * pow<2>(ujx)), N, j, NumericalStage::rank_update, options);
-      if (!status)
-      {
-        return status;
-      }
-    }
-    else
-    {
-      gamma = std::max(gamma, std::numeric_limits<T>::epsilon());
-    }
-    d.at_unsafe(j) = gamma;
-    const T beta   = c / gamma;
-    const T eta    = beta * ujx;
-    for (int i = 0; i < j; ++i)
-    {
-      const T uij = u.at_unsafe(i, j);
-      x.at_unsafe(i) -= uij * ujx;
-      u.at_unsafe(i, j) += sign * eta * x.at_unsafe(i);
-      if constexpr (Checked)
-      {
-        if (!std::isfinite(u.at_unsafe(i, j)) || !std::isfinite(x.at_unsafe(i)))
-        {
-          return report.reject(NumericalStage::rank_update, Errors::nonfinite_arithmetic);
-        }
-      }
-    }
-    c = beta * djj;
-    if constexpr (Checked)
-    {
-      if (!std::isfinite(c))
-      {
-        return report.reject(NumericalStage::rank_update, Errors::nonfinite_arithmetic);
-      }
-    }
-  }
-  return {};
-}
-} // namespace detail
-
 template <typename ValueType_, sint32 Size_, bool IsRowMajor_>
 inline void Rank1Update<ValueType_, Size_, IsRowMajor_>::run(TriangularMatrix<ValueType_, Size_, false, IsRowMajor_>& u,
                                                              DiagonalMatrix<ValueType_, Size_>&                       d,
                                                              ValueType_                                               c,
                                                              Vector<ValueType_, Size_>                                x)
 {
-  NumericalReport<ValueType_> report{};
-  static_cast<void>(detail::upperRankOne<false>(u, d, report, c, x, NumericalOptions<ValueType_>{}));
+  // based on
+  // https://scicomp.stackexchange.com/questions/8323/computational-complexity-and-implementation-of-udu-modified-cholesky-rank-1-upda
+
+  if (c == 0)
+  {
+    return; // no update required
+  }
+
+  // update or downdate ?
+  const ValueType_ sign = (c > 0) ? +1 : -1;
+  c                     = c * sign; // remove the sign
+  for (int j = Size_ - 1; j >= 0; --j)
+  {
+    // Retrieve diagonal and update vector value
+    ValueType_ djj = d.at_unsafe(j);
+    ValueType_ ujx = x.at_unsafe(j);
+
+    // Compute updated diagonal element with clipping to ensure PSD
+    ValueType_ gamma = djj + sign * c * pow<2>(ujx);
+    gamma            = std::max(gamma, std::numeric_limits<ValueType_>::epsilon());
+
+    // Update the diagonal
+    d.at_unsafe(j) = gamma;
+
+    // Compute scaling factors for U update
+    ValueType_ beta = c / gamma;
+    ValueType_ eta  = beta * ujx;
+
+    // Update the upper triangular matrix
+    for (int i = 0; i < j; ++i)
+    {
+      ValueType_ uij = u.at_unsafe(i, j);
+      x.at_unsafe(i) -= uij * ujx;                      // Update x for future iterations
+      u.at_unsafe(i, j) += sign * eta * x.at_unsafe(i); // Apply correction to U
+    }
+
+    // Update scaling factor for the next iteration
+    c = beta * djj;
+  }
 }
 
-template <typename ValueType_, sint32 Size_, bool IsRowMajor_>
-auto Rank1Update<ValueType_, Size_, IsRowMajor_>::run_checked(TriangularMatrix<ValueType_, Size_, false, IsRowMajor_>& u,
-                                                              DiagonalMatrix<ValueType_, Size_>&                       d,
-                                                              NumericalReport<ValueType_>&                             report,
-                                                              ValueType_                                               c,
-                                                              Vector<ValueType_, Size_>                                x,
-                                                              const NumericalOptions<ValueType_>&                      options)
-    -> tl::expected<void, Errors>
-{
-  if (!detail::validOptions(options))
-  {
-    return report.reject(NumericalStage::rank_update, Errors::invalid_numerical_policy);
-  }
-  if (!std::isfinite(c))
-  {
-    return report.reject(NumericalStage::rank_update, Errors::nonfinite_input);
-  }
-  for (sint32 i = 0; i < Size_; ++i)
-  {
-    if (!std::isfinite(d.at_unsafe(i)) || !std::isfinite(x.at_unsafe(i)))
-    {
-      return report.reject(NumericalStage::rank_update, Errors::nonfinite_input);
-    }
-    if (d.at_unsafe(i) <= ValueType_{0})
-    {
-      return report.reject(NumericalStage::rank_update, Errors::matrix_not_positive_definite);
-    }
-    if (u.at_unsafe(i, i) != ValueType_{1})
-    {
-      return report.reject(NumericalStage::rank_update, Errors::matrix_not_unit_upper_triangular);
-    }
-    for (sint32 j = i; j < Size_; ++j)
-    {
-      if (!std::isfinite(u.at_unsafe(i, j)))
-      {
-        return report.reject(NumericalStage::rank_update, Errors::nonfinite_input);
-      }
-    }
-  }
-  auto candidateU = u;
-  auto candidateD = d;
-  auto status     = detail::upperRankOne<true>(candidateU, candidateD, report, c, x, options);
-  if (!status)
-  {
-    if (status.error() == Errors::matrix_not_positive_definite)
-    {
-      return report.reject(NumericalStage::rank_update, Errors::signed_downdate_failed);
-    }
-    return status;
-  }
-  u                = candidateU;
-  d                = candidateD;
-  report.committed = true;
-  return {};
-}
 
 template <typename ValueType_, sint32 Size_, bool IsRowMajor_>
 inline void Rank1Update<ValueType_, Size_, IsRowMajor_>::run(TriangularMatrix<ValueType_, Size_, true, IsRowMajor_>& l,

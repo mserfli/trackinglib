@@ -272,97 +272,54 @@ inline auto TriangularMatrix<ValueType_, Size_, IsLower_, IsRowMajor_>::transpos
   return reinterpret_cast<transpose_type&>(*this);
 }
 
-namespace detail
-{
-/// \brief Common triangular substitution with selectable legacy clamp.
-/// \tparam Clamp Preserve legacy epsilon clipping.
-/// \tparam T Scalar.
-/// \tparam N Dimension.
-/// \tparam Lower Triangular orientation.
-/// \tparam RowMajor Factor layout.
-/// \tparam Columns Number of right-hand sides.
-/// \tparam RhsRowMajor RHS layout.
-/// \param[in] factor Triangular coefficients.
-/// \param[in] b Right-hand sides.
-template <bool Clamp, typename T, sint32 N, bool Lower, bool RowMajor, sint32 Columns, bool RhsRowMajor>
-auto triangularSubstitution(const TriangularMatrix<T, N, Lower, RowMajor>& factor,
-                            const Matrix<T, N, Columns, RhsRowMajor>&      b) -> Matrix<T, N, Columns, RhsRowMajor>
-{
-  Matrix<T, N, Columns, RhsRowMajor> x{};
-  for (sint32 k = 0; k < Columns; ++k)
-  {
-    for (sint32 step = 0; step < N; ++step)
-    {
-      const sint32 row = Lower ? step : N - 1 - step;
-      T            sum{};
-      for (sint32 prior = 0; prior < step; ++prior)
-      {
-        const sint32 col = Lower ? prior : N - 1 - prior;
-        sum += factor.at_unsafe(row, col) * x.at_unsafe(col, k);
-      }
-      T pivot = factor.at_unsafe(row, row);
-      if constexpr (Clamp)
-      {
-        constexpr T epsilon = std::numeric_limits<T>::epsilon();
-        pivot               = (std::abs(pivot) > epsilon) ? pivot : std::copysign(epsilon, pivot);
-      }
-      x.at_unsafe(row, k) = (b.at_unsafe(row, k) - sum) / pivot;
-    }
-  }
-  return x;
-}
-} // namespace detail
-
 template <typename ValueType_, sint32 Size_, bool IsLower_, bool IsRowMajor_>
 template <sint32 Cols_, bool IsRowMajor2_>
 inline auto TriangularMatrix<ValueType_, Size_, IsLower_, IsRowMajor_>::solve(
     const Matrix<ValueType_, Size_, Cols_, IsRowMajor2_>& b) const -> Matrix<ValueType_, Size_, Cols_, IsRowMajor2_>
 {
-  return detail::triangularSubstitution<true>(*this, b);
-}
+  // clamp: a zero (or near-zero) diagonal entry means the source matrix was rank-deficient in
+  // this direction (e.g. householderQR's R has no PD/nonsingular precondition on its input,
+  // unlike decomposeLLT/decomposeUDUT's factors). Preserve sign so a legitimate negative pivot
+  // (R's diagonal can be either sign) is left untouched; only a genuine zero is pushed to the
+  // epsilon boundary, mirroring decomposeUDUT's pivot clamp.
+  const auto safePivot = [](const ValueType_ diag) -> ValueType_ {
+    constexpr ValueType_ epsilon = std::numeric_limits<ValueType_>::epsilon();
+    return (std::abs(diag) > epsilon) ? diag : std::copysign(epsilon, diag);
+  };
 
-template <typename ValueType_, sint32 Size_, bool IsLower_, bool IsRowMajor_>
-template <sint32 Cols_, bool IsRowMajor2_>
-auto TriangularMatrix<ValueType_, Size_, IsLower_, IsRowMajor_>::solve_checked(
-    Matrix<ValueType_, Size_, Cols_, IsRowMajor2_>&       output,
-    NumericalReport<ValueType_>&                          report,
-    const Matrix<ValueType_, Size_, Cols_, IsRowMajor2_>& b) const -> tl::expected<void, Errors>
-{
-  for (sint32 i = 0; i < Size_; ++i)
+  Matrix<ValueType_, Size_, Cols_, IsRowMajor2_> x{};
+  for (auto k = 0; k < Cols_; ++k)
   {
-    for (sint32 j = 0; j < Size_; ++j)
+    if constexpr (IsLower_)
     {
-      if ((IsLower_ ? j <= i : j >= i) && !std::isfinite(this->at_unsafe(i, j)))
+      for (auto row = 0; row < Size_; ++row)
       {
-        return report.reject(NumericalStage::solve, Errors::nonfinite_input);
+        ValueType_ sum{};
+        for (auto col = 0; col < row; ++col)
+        {
+          sum += this->at_unsafe(row, col) * x.at_unsafe(col, k);
+        }
+        const ValueType_ diag     = this->at_unsafe(row, row);
+        const ValueType_ diagSafe = safePivot(diag);
+        x.at_unsafe(row, k)       = (b.at_unsafe(row, k) - sum) / diagSafe;
       }
     }
-    for (sint32 k = 0; k < Cols_; ++k)
+    else
     {
-      if (!std::isfinite(b.at_unsafe(i, k)))
+      for (auto row = Size_ - 1; row >= 0; --row)
       {
-        return report.reject(NumericalStage::solve, Errors::nonfinite_input);
-      }
-    }
-    if (this->at_unsafe(i, i) == ValueType_{0})
-    {
-      return report.reject(NumericalStage::solve, Errors::invalid_solve);
-    }
-  }
-  const auto candidate = detail::triangularSubstitution<false>(*this, b);
-  for (sint32 i = 0; i < Size_; ++i)
-  {
-    for (sint32 k = 0; k < Cols_; ++k)
-    {
-      if (!std::isfinite(candidate.at_unsafe(i, k)))
-      {
-        return report.reject(NumericalStage::solve, Errors::nonfinite_arithmetic);
+        ValueType_ sum{};
+        for (auto col = Size_ - 1; col > row; --col)
+        {
+          sum += this->at_unsafe(row, col) * x.at_unsafe(col, k);
+        }
+        const ValueType_ diag     = this->at_unsafe(row, row);
+        const ValueType_ diagSafe = safePivot(diag);
+        x.at_unsafe(row, k)       = (b.at_unsafe(row, k) - sum) / diagSafe;
       }
     }
   }
-  output           = candidate;
-  report.committed = true;
-  return {};
+  return x;
 }
 
 template <typename ValueType_, sint32 Size_, bool IsLower_, bool IsRowMajor_>

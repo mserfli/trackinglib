@@ -122,28 +122,6 @@ public:
 
   // <---
 
-  /// \brief Factor signed columns into a proper stored covariance atomically.
-  /// \tparam Columns Number of deviation/noise columns.
-  /// \param[in,out] report Mandatory diagnostics.
-  /// \param[in] columns Deviation/noise columns.
-  /// \param[in] weights Signed weights.
-  /// \param[in] options Recovery limits.
-  template <sint32 Columns>
-  auto assignWeighted_checked(NumericalReport<ValueType_>&                    report,
-                              const Matrix<ValueType_, Size_, Columns, true>& columns,
-                              const DiagonalMatrix<ValueType_, Columns>&      weights,
-                              const NumericalOptions<ValueType_>&             options = {}) -> tl::expected<void, Errors>;
-
-  /// \brief Modify a proper stored covariance by a signed rank-one column atomically.
-  /// \param[in,out] report Mandatory diagnostics.
-  /// \param[in] weight Signed update coefficient.
-  /// \param[in] column Update column.
-  /// \param[in] options Recovery limits.
-  auto rank1Update_checked(NumericalReport<ValueType_>&        report,
-                           ValueType_                          weight,
-                           const Vector<ValueType_, Size_>&    column,
-                           const NumericalOptions<ValueType_>& options = {}) -> tl::expected<void, Errors>;
-
   /// \brief Set internal matrix to the Identity matrix
   void setIdentity() { BaseSquareMatrix::setIdentity(); }
 

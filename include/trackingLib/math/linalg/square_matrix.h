@@ -4,7 +4,6 @@
 #include "base/first_include.h" // IWYU pragma: keep
 #include "math/linalg/errors.h" // IWYU pragma: keep
 #include "math/linalg/matrix.h" // IWYU pragma: keep
-#include "math/linalg/numerical_policy.h"
 #include "math/linalg/vector.h" // IWYU pragma: keep
 #include <initializer_list>
 #include <utility> // std::pair
@@ -295,18 +294,6 @@ public:
   [[nodiscard]] auto decomposeUDUT() const noexcept
       -> tl::expected<std::pair<TriangularMatrix<ValueType_, Size_, false, IsRowMajor_>, DiagonalMatrix<ValueType_, Size_>>,
                       Errors>;
-
-  /// \brief Checked UD decomposition, optionally preserving semidefinite noise.
-  /// \param[out] u Unit upper factor, unchanged on failure.
-  /// \param[out] d Diagonal factor, unchanged on failure.
-  /// \param[in,out] report Diagnostic accumulator.
-  /// \param[in] options Recovery limits; use strict options for initial priors.
-  /// \param[in] semidefinite Preserve exact zero noise pivots.
-  auto decomposeUDUT_checked(TriangularMatrix<ValueType_, Size_, false, IsRowMajor_>& u,
-                             DiagonalMatrix<ValueType_, Size_>&                       d,
-                             NumericalReport<ValueType_>&                             report,
-                             const NumericalOptions<ValueType_>&                      options = {},
-                             bool semidefinite = false) const -> tl::expected<void, Errors>;
 
   /// \brief Compute the matrix inverse using QR decomposition.
   ///

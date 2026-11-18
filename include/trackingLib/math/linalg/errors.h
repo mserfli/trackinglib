@@ -43,14 +43,6 @@ enum class Errors : sint32
   invalid_initializer_list_col_count, ///< Initializer list has incorrect number of columns
   invalid_initializer_list_size,      ///< Flat initializer list has incorrect number of elements
   matrix_not_unit_upper_triangular,   ///< Extracted upper triangle does not have a unit diagonal
-  nonfinite_input,                    ///< NaN or infinity supplied to a checked operation
-  nonfinite_arithmetic,               ///< Finite inputs overflowed during checked arithmetic
-  invalid_transform_settings,         ///< Invalid scaling or nonfinite transform weights
-  ambiguous_angular_chart,            ///< Angular cloud cannot use the selected local chart
-  invalid_solve,                      ///< Singular triangular system
-  signed_downdate_failed,             ///< Signed covariance modification is not positive definite
-  invalid_numerical_policy,           ///< Recovery limits are invalid
-  recovery_limit_exceeded,            ///< A repair exceeded its precision or intervention budget
 };
 
 } // namespace math

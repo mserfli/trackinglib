@@ -1,8 +1,7 @@
 #ifndef BC7FD90F_FBB7_481C_89C4_89BEE41309C5
 #define BC7FD90F_FBB7_481C_89C4_89BEE41309C5
 
-#include "base/first_include.h" // IWYU pragma: keep
-#include "math/linalg/numerical_policy.h"
+#include "base/first_include.h"        // IWYU pragma: keep
 #include "math/linalg/square_matrix.h" // IWYU pragma: keep
 #include <initializer_list>
 
@@ -220,17 +219,6 @@ public:
   /// \return value_type&  Reference to the scalar triangular value
   [[nodiscard]] auto at_unsafe(sint32 row, sint32 col) noexcept -> ValueType_&;
   // <---
-
-  /// \brief Solve a finite nonsingular triangular system atomically without pivot clipping.
-  /// \tparam Cols_ Number of right-hand sides.
-  /// \tparam IsRowMajor2_ RHS storage layout.
-  /// \param[out] output Solution, unchanged on failure.
-  /// \param[in,out] report Diagnostic accumulator.
-  /// \param[in] b Right-hand sides.
-  template <sint32 Cols_, bool IsRowMajor2_>
-  auto solve_checked(Matrix<ValueType_, Size_, Cols_, IsRowMajor2_>&       output,
-                     NumericalReport<ValueType_>&                          report,
-                     const Matrix<ValueType_, Size_, Cols_, IsRowMajor2_>& b) const -> tl::expected<void, Errors>;
 
 private:
   /// \brief hide inherited transpose function
