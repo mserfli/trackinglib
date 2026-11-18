@@ -128,6 +128,15 @@ a no-transform fast path.
   ```
   Every class/function needs `\brief`; every template parameter needs `\tparam`; every parameter
   needs `\param[in]`/`\param[out]`.
+- **Template headers**: put declarations, class layouts, and type aliases in `.h` files.
+  Put template function and member definitions in the matching `.hpp` files. Each `.hpp`
+  includes its declaration header, with `base/first_include.h` still first. Include the
+  `.hpp` wherever its definitions must be visible for template instantiation. Add
+  `// IWYU pragma: keep` to a required include when IWYU might otherwise remove it,
+  and state which template definitions it supplies.
+- **Include guards**: use the [cpp-include-guard skill](.codex/skills/cpp-include-guard/SKILL.md)
+  whenever creating a header. Generate a distinct GUID guard for each file, including each
+  member of a `.h`/`.hpp` pair.
 - **Self-contained headers**: every `.h`/`.hpp` must compile standalone (includable with no
   prerequisite includes) — enforced by the `header_tests` CMake target (see Commands above), not
   just a style preference.
