@@ -39,6 +39,11 @@ concept has_setVariance_member_func = requires {
   { std::declval<T>().setVariance(std::declval<int>(), std::declval<typename T::value_type>()) } -> std::same_as<void>;
 };
 template<typename T>
+concept has_root_member_func = requires(const T& matrix, bool allowSemidefinite) {
+  { matrix.root(allowSemidefinite) }
+      -> std::same_as<tl::expected<TriangularMatrix<typename T::value_type, T::dim, false, true>, Errors>>;
+};
+template<typename T>
 concept has_inverse_member_func = requires {
   { std::declval<const T>().inverse() } -> std::same_as<tl::expected<T, Errors>>;
 };
@@ -129,6 +134,7 @@ struct CovarianceMatrixIntf
     static_assert(covariance::has_identity_static_member_func<ImplType>, ERR_MSG_MISSING_FUNCTION);
     static_assert(covariance::has_setIdentity_member_func<ImplType>, ERR_MSG_MISSING_FUNCTION);
     static_assert(covariance::has_setVariance_member_func<ImplType>, ERR_MSG_MISSING_FUNCTION);
+    static_assert(covariance::has_root_member_func<ImplType>, ERR_MSG_MISSING_FUNCTION);
     static_assert(covariance::has_inverse_member_func<ImplType>, ERR_MSG_MISSING_FUNCTION);
     static_assert(covariance::has_composed_inverse_member_func<ImplType>, ERR_MSG_MISSING_FUNCTION);
     static_assert(covariance::has_apaT_member_func<ImplType>, ERR_MSG_MISSING_FUNCTION);

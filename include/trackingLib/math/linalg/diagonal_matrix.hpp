@@ -6,6 +6,7 @@
 #include "math/linalg/matrix.hpp"            // IWYU pragma: keep
 #include "math/linalg/triangular_matrix.hpp" // IWYU pragma: keep
 #include "math/linalg/vector.hpp"            // IWYU pragma: keep
+#include <cmath>
 
 namespace tracking
 {
@@ -226,7 +227,8 @@ inline auto DiagonalMatrix<ValueType_, Size_>::isPositiveDefinite() const noexce
   auto isValid = true;
   for (auto idx = 0; idx < Size_; ++idx)
   {
-    isValid = isValid && (static_cast<ValueType_>(0) < _data.at_unsafe(idx));
+    const auto element = _data.at_unsafe(idx);
+    isValid            = isValid && std::isfinite(element) && (static_cast<ValueType_>(0) < element);
   }
   return isValid;
 }
@@ -237,7 +239,8 @@ inline auto DiagonalMatrix<ValueType_, Size_>::isPositiveSemiDefinite() const ->
   auto isValid = true;
   for (auto idx = 0; idx < Size_; ++idx)
   {
-    isValid = isValid && (static_cast<ValueType_>(0) <= _data.at_unsafe(idx));
+    const auto element = _data.at_unsafe(idx);
+    isValid            = isValid && std::isfinite(element) && (static_cast<ValueType_>(0) <= element);
   }
   return isValid;
 }

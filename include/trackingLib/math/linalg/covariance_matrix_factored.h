@@ -145,6 +145,13 @@ public:
   /// \note For singular matrixes, the determinant will be zero or very close to zero
   [[nodiscard]] auto determinant() const -> ValueType_ { return _d.determinant(); }
 
+  /// \brief Compute the upper triangular root B such that P = B B-transpose.
+  /// Scale each column of U by the square root of its diagonal pivot.
+  /// \param[in] allowSemidefinite Preserve zero noise pivots when true.
+  /// \return The root or an error when the covariance cannot be factored.
+  [[nodiscard]] auto root(bool allowSemidefinite = false) const
+      -> tl::expected<TriangularMatrix<ValueType_, Size_, false, true>, Errors>;
+
   /// \brief Compute inverse in factored form
   ///
   /// Calculates the inverse of the covariance matrix while maintaining
@@ -271,23 +278,13 @@ public:
   /// \return always true
   [[nodiscard]] auto isSymmetric() const -> bool { return true; }
 
-  /// \brief Check if the matrix matrix is positive definite.
-  ///
-  /// Tests whether all eigenvalues of the matrix are non-negative.
-  /// A positive definite matrix satisfies x^T * A * x > 0 for all non-zero vectors x.
-  ///
-  /// \return true if the matrix is positive definite, false otherwise
-  [[nodiscard]] auto isPositiveDefinite() const noexcept -> bool { return _d.isPositiveDefinite(); }
+  /// \brief Check for finite factors and strictly positive diagonal pivots.
+  /// \return Whether the factored covariance is positive definite.
+  [[nodiscard]] auto isPositiveDefinite() const noexcept -> bool;
 
-  /// \brief Checks if the matrix is positive semi-definite.
-  ///
-  /// Tests whether all eigenvalues of the matrix are non-negative.
-  /// A positive semi-definite matrix satisfies x^T * A * x >= 0 for all non-zero vectors x.
-  ///
-  /// This is a key property for covariance matrixes in statistics and machine learning.
-  ///
-  /// \return true if the matrix is positive semi-definite, false otherwise
-  [[nodiscard]] auto isPositiveSemiDefinite() const -> bool { return _d.isPositiveSemiDefinite(); }
+  /// \brief Check for finite factors and nonnegative diagonal pivots.
+  /// \return Whether the factored covariance is positive semidefinite.
+  [[nodiscard]] auto isPositiveSemiDefinite() const -> bool;
 
   //////////////////////////////////////////////////
   // unsafe access operators  --->
@@ -302,6 +299,10 @@ public:
 TEST_REMOVE_PRIVATE:
   ; // workaround for correct indentation
   // clang-format on
+
+  /// \brief Check the stored upper triangular factor for nonfinite entries.
+  /// \return Whether all stored entries of U are finite.
+  [[nodiscard]] auto hasFiniteUpperFactor() const noexcept -> bool;
 
   TriangularMatrix<ValueType_, Size_, false, true> _u{};
   DiagonalMatrix<ValueType_, Size_>                _d;

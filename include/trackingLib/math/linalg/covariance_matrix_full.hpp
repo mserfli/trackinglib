@@ -1,11 +1,14 @@
 #ifndef E4324F70_8D26_4E47_B84E_1A44466A0FBB
 #define E4324F70_8D26_4E47_B84E_1A44466A0FBB
 
+
 #include "math/linalg/covariance_matrix_full.h"
 
 #include "math/linalg/errors.h"
 #include "math/linalg/square_matrix.hpp"     // IWYU pragma: keep
 #include "math/linalg/triangular_matrix.hpp" // IWYU pragma: keep
+#include <cmath>
+#include <limits>
 
 namespace tracking
 {
@@ -17,6 +20,62 @@ auto CovarianceMatrixFull<ValueType_, Size_>::FromDiagonal(const DiagonalMatrix<
 {
   assert(diag.isPositiveDefinite() && "Bad diagonal matrix not fullfilling the constraint isPositiveDefinite");
   return CovarianceMatrixFull{diag};
+}
+
+template <typename ValueType_, sint32 Size_>
+auto CovarianceMatrixFull<ValueType_, Size_>::root(bool allowSemidefinite) const
+    -> tl::expected<TriangularMatrix<ValueType_, Size_, false, true>, Errors>
+{
+  TriangularMatrix<ValueType_, Size_, false, true> root{};
+  if (!this->isSymmetric())
+  {
+    return tl::unexpected<Errors>{Errors::matrix_not_symmetric};
+  }
+  for (sint32 j = Size_ - 1; j >= 0; --j)
+  {
+    for (sint32 i = j; i >= 0; --i)
+    {
+      ValueType_ value = this->at_unsafe(i, j);
+      ValueType_ scale = std::abs(value);
+      for (sint32 k = j + 1; k < Size_; ++k)
+      {
+        const ValueType_ term = root.at_unsafe(i, k) * root.at_unsafe(j, k);
+        scale += std::abs(term);
+        value -= term;
+      }
+      if (!std::isfinite(value) || !std::isfinite(scale))
+      {
+        return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
+      }
+      const ValueType_ tolerance = std::numeric_limits<ValueType_>::epsilon() * static_cast<ValueType_>(Size_) * scale;
+      if (i == j)
+      {
+        if (allowSemidefinite && std::abs(value) <= tolerance)
+        {
+          value = ValueType_{0};
+        }
+        if (value < ValueType_{0} || (!allowSemidefinite && value == ValueType_{0}))
+        {
+          return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
+        }
+        root.at_unsafe(j, j) = std::sqrt(value);
+      }
+      else if (root.at_unsafe(j, j) > ValueType_{0})
+      {
+        const auto element = value / root.at_unsafe(j, j);
+        if (!std::isfinite(element))
+        {
+          return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
+        }
+        root.at_unsafe(i, j) = element;
+      }
+      else if (std::abs(value) > tolerance)
+      {
+        return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
+      }
+    }
+  }
+  return root;
 }
 
 template <typename ValueType_, sint32 Size_>

@@ -2,6 +2,7 @@
 #define EAB4F7E8_4154_4054_AA4E_CFE8C4C007EA
 
 #include "base/first_include.h" // IWYU pragma: keep
+#include <limits>
 
 namespace tracking
 {
@@ -88,16 +89,17 @@ public:
   /// \param[in] Phi State transition matrix
   /// \param[in] G Process noise coupling matrix
   /// \param[in] Q Diagonal process noise covariance matrix
+  /// \param[in] minimumPivot Pivot floor, defaulting to machine epsilon. Pass zero to reject invalid pivots without clamping.
+  /// \return Whether factorization succeeded.
   ///
-  /// \note All matrixes must be row-major (IsRowMajor_ = true)
-  /// \note u is initialized to identity and modified in-place
-  /// \note Diagonal elements are clipped to ensure positive semi-definiteness
+  /// \note All matrices must be row-major. The factors are modified in-place.
   template <sint32 SizeQ_>
-  static void run(TriangularMatrix<ValueType_, Size_, false, true>& u,
+  static auto run(TriangularMatrix<ValueType_, Size_, false, true>& u,
                   DiagonalMatrix<ValueType_, Size_>&                d,
                   const SquareMatrix<ValueType_, Size_, true>&      Phi,
                   const Matrix<ValueType_, Size_, SizeQ_, true>&    G,
-                  const DiagonalMatrix<ValueType_, SizeQ_>&         Q);
+                  const DiagonalMatrix<ValueType_, SizeQ_>&         Q,
+                  ValueType_ minimumPivot = std::numeric_limits<ValueType_>::epsilon()) -> bool;
 
   /// \brief Contract to restrict usage on floating-point value types
   static_assert(std::is_floating_point_v<ValueType_>, "ModifiedGramSchmidt requires floating-point value types");

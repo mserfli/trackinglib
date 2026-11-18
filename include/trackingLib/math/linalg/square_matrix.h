@@ -332,13 +332,8 @@ public:
   /// \note Symmetry checking uses element-wise comparison and may have floating-point precision issues
   [[nodiscard]] auto isSymmetric(ValueType_ tolerance = 1e-6) const noexcept -> bool;
 
-  /// \brief Check if the diagonal matrix is positive definite.
-  ///
-  /// A diagonal matrix is positive definite if all diagonal elements are positive.
-  ///
-  /// \return true if all diagonal elements are > 0, false otherwise
-  ///
-  /// \note For diagonal matrixes, positive definiteness is equivalent to all elements > 0
+  /// \brief Check whether a finite symmetric matrix is positive definite using Cholesky factorization.
+  /// \return Whether the factorization has finite strictly positive pivots.
   [[nodiscard]] auto isPositiveDefinite() const noexcept -> bool;
 
   /// \brief Checks if the matrix is positive semi-definite.
@@ -348,8 +343,7 @@ public:
   ///
   /// This is a key property for covariance matrixes in statistics and machine learning.
   ///
-  /// The check is performed using Cholesky decomposition; if it succeeds, the matrix
-  /// is positive semi-definite.
+  /// The check uses tolerance-aware LDLT factorization and rejects nonfinite entries and factors.
   ///
   /// \return true if the matrix is positive semi-definite, false otherwise
   [[nodiscard]] auto isPositiveSemiDefinite() const -> bool;
@@ -417,6 +411,10 @@ private:
   ///
   /// \note This is a necessary but not sufficient condition for positive definiteness
   [[nodiscard]] auto hasStrictlyPositiveDiagonalElems() const noexcept -> bool;
+
+  /// \brief Check that every matrix entry is finite.
+  /// \return Whether all entries are finite.
+  [[nodiscard]] auto hasFiniteElements() const noexcept -> bool;
 };
 
 } // namespace math

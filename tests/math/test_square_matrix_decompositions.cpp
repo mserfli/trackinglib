@@ -7,6 +7,7 @@
 #include "trackingLib/math/linalg/square_matrix.hpp" // IWYU pragma: keep
 #include "trackingLib/math/linalg/triangular_matrix.hpp"
 #include <cmath>
+#include <limits>
 
 using tracking::math::Errors;
 using tracking::math::SquareMatrix;
@@ -725,4 +726,24 @@ TEST(SquareMatrixDecompositions, decomposeLDLT_SingularPSD__RejectsAsNotPositive
 
   ASSERT_FALSE(retVal.has_value());
   EXPECT_EQ(retVal.error(), Errors::matrix_not_positive_definite);
+}
+
+// Repository operation__expectation naming convention.
+TEST(SquareMatrixDecompositions,
+     definiteness__RejectsNonfiniteEntriesInEitherTriangle) // NOLINT(google-readability-avoid-underscore-in-googletest-name)
+{
+  auto matrix            = SquareMatrix<double, 2, true>::Identity();
+  matrix.at_unsafe(0, 0) = std::numeric_limits<double>::infinity();
+  EXPECT_FALSE(matrix.isPositiveDefinite());
+  EXPECT_FALSE(matrix.isPositiveSemiDefinite());
+
+  matrix                 = SquareMatrix<double, 2, true>::Identity();
+  matrix.at_unsafe(0, 1) = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_FALSE(matrix.isPositiveDefinite());
+  EXPECT_FALSE(matrix.isPositiveSemiDefinite());
+
+  matrix                 = SquareMatrix<double, 2, true>::Identity();
+  matrix.at_unsafe(1, 0) = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_FALSE(matrix.isPositiveDefinite());
+  EXPECT_FALSE(matrix.isPositiveSemiDefinite());
 }

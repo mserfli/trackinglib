@@ -8,6 +8,8 @@
 #include "math/linalg/square_matrix.hpp"     // IWYU pragma: keep
 #include "math/linalg/triangular_matrix.hpp" // IWYU pragma: keep
 
+#include <cmath>
+
 namespace tracking
 {
 namespace math
@@ -57,11 +59,12 @@ void ModifiedGramSchmidt<ValueType_, Size_>::run(TriangularMatrix<ValueType_, Si
 
 template <typename ValueType_, sint32 Size_>
 template <sint32 SizeQ_>
-void ModifiedGramSchmidt<ValueType_, Size_>::run(TriangularMatrix<ValueType_, Size_, false, true>& u,
+auto ModifiedGramSchmidt<ValueType_, Size_>::run(TriangularMatrix<ValueType_, Size_, false, true>& u,
                                                  DiagonalMatrix<ValueType_, Size_>&                d,
                                                  const SquareMatrix<ValueType_, Size_, true>&      Phi,
                                                  const Matrix<ValueType_, Size_, SizeQ_, true>&    G,
-                                                 const DiagonalMatrix<ValueType_, SizeQ_>&         Q)
+                                                 const DiagonalMatrix<ValueType_, SizeQ_>&         Q,
+                                                 ValueType_                                        minimumPivot) -> bool
 {
   // M. S. Grewal and A. P. Andrews
   // Kalman Filtering: Theory and Practice Using MATLAB, 4th Edition
@@ -92,7 +95,11 @@ void ModifiedGramSchmidt<ValueType_, Size_>::run(TriangularMatrix<ValueType_, Si
     {
       sigma += Gin.at_unsafe(i, j) * Gin.at_unsafe(i, j) * Q.at_unsafe(j);
     }
-    d.at_unsafe(i) = std::max(sigma, std::numeric_limits<ValueType_>::epsilon());
+    if (minimumPivot == ValueType_{0} && (!(sigma > ValueType_{0}) || !std::isfinite(sigma)))
+    {
+      return false;
+    }
+    d.at_unsafe(i) = std::max(sigma, minimumPivot);
     for (sint32 j = 0; j < i; ++j)
     {
       sigma = static_cast<ValueType_>(0.0);
@@ -105,7 +112,12 @@ void ModifiedGramSchmidt<ValueType_, Size_>::run(TriangularMatrix<ValueType_, Si
         sigma += Gin.at_unsafe(i, k) * Q.at_unsafe(k) * Gin.at_unsafe(j, k);
       }
 
-      u.at_unsafe(j, i) = sigma / d.at_unsafe(i);
+      const auto element = sigma / d.at_unsafe(i);
+      if (minimumPivot == ValueType_{0} && !std::isfinite(element))
+      {
+        return false;
+      }
+      u.at_unsafe(j, i) = element;
 
       for (sint32 k = 0; k < Size_; ++k)
       {
@@ -117,6 +129,7 @@ void ModifiedGramSchmidt<ValueType_, Size_>::run(TriangularMatrix<ValueType_, Si
       }
     }
   }
+  return true;
 }
 
 } // namespace math

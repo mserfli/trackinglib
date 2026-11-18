@@ -205,7 +205,7 @@ inline auto SquareMatrix<ValueType_, Size_, IsRowMajor_>::isPositiveSemiDefinite
   // eigenvalue -> zero pivot), which is wrong for a semi-definiteness test and would freeze the
   // covariance/information prediction in the filter guards. Instead run a tolerance-aware LDL^T:
   // a symmetric matrix is positive semi-definite if it admits an LDL^T with every pivot >= 0.
-  if (!isSymmetric())
+  if (!hasFiniteElements() || !isSymmetric())
   {
     return false;
   }
@@ -229,7 +229,7 @@ inline auto SquareMatrix<ValueType_, Size_, IsRowMajor_>::isPositiveSemiDefinite
     {
       pivot -= D.at_unsafe(k) * L.at_unsafe(j, k) * L.at_unsafe(j, k);
     }
-    if (pivot < -tolerance)
+    if (!std::isfinite(pivot) || pivot < -tolerance)
     {
       return false; // strictly negative pivot -> indefinite / not positive semi-definite
     }
@@ -245,18 +245,20 @@ inline auto SquareMatrix<ValueType_, Size_, IsRowMajor_>::isPositiveSemiDefinite
       }
       if (pivot > tolerance)
       {
-        L.at_unsafe(i, j) = off / pivot;
-      }
-      else
-      {
-        // Zero pivot: for a genuinely PSD matrix the corresponding Schur-complement column must
-        // vanish. A non-negligible off-diagonal here means the matrix is not PSD.
-        if (std::abs(off) > tolerance)
+        const auto element = off / pivot;
+        if (!std::isfinite(element))
         {
           return false;
         }
-        L.at_unsafe(i, j) = static_cast<ValueType_>(0);
+        L.at_unsafe(i, j) = element;
+        continue;
       }
+      // At a zero pivot the corresponding Schur-complement column must vanish.
+      if (!std::isfinite(off) || std::abs(off) > tolerance)
+      {
+        return false;
+      }
+      L.at_unsafe(i, j) = static_cast<ValueType_>(0);
     }
   }
   return true;
@@ -272,6 +274,22 @@ inline auto SquareMatrix<ValueType_, Size_, IsRowMajor_>::hasStrictlyPositiveDia
     ++j;
   }
   return j == Size_;
+}
+
+template <typename ValueType_, sint32 Size_, bool IsRowMajor_>
+auto SquareMatrix<ValueType_, Size_, IsRowMajor_>::hasFiniteElements() const noexcept -> bool
+{
+  for (sint32 i = 0; i < Size_; ++i)
+  {
+    for (sint32 j = 0; j < Size_; ++j)
+    {
+      if (!std::isfinite(this->at_unsafe(i, j)))
+      {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 // ============================================================================

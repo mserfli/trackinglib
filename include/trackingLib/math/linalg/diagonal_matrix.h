@@ -203,7 +203,7 @@ public:
   ///
   /// A diagonal matrix is positive definite if all diagonal elements are positive.
   ///
-  /// \return true if all diagonal elements are > 0, false otherwise
+  /// \return true if all diagonal elements are finite and > 0, false otherwise
   ///
   /// \note For diagonal matrixes, positive definiteness is equivalent to all elements > 0
   [[nodiscard]] auto isPositiveDefinite() const noexcept -> bool;
@@ -212,7 +212,7 @@ public:
   ///
   /// A diagonal matrix is positive semi-definite if all diagonal elements are non-negative.
   ///
-  /// \return true if all diagonal elements are >= 0, false otherwise
+  /// \return true if all diagonal elements are finite and >= 0, false otherwise
   ///
   /// \note For diagonal matrixes, positive semi-definiteness means all elements >= 0
   [[nodiscard]] auto isPositiveSemiDefinite() const -> bool;

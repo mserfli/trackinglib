@@ -6,6 +6,7 @@
 #include "math/linalg/matrix_column_view.hpp"
 #include "math/linalg/matrix_row_view.hpp" // IWYU pragma: keep
 #include "math/linalg/triangular_matrix.hpp"
+#include <cmath>
 
 namespace tracking
 {
@@ -94,39 +95,45 @@ inline auto SquareMatrix<ValueType_, Size_, IsRowMajor_>::decomposeLLT() const n
 {
   // TODO(matthias): optimization - for small sizes (Size_ <= 10), leverage compile-time features
   // like constexpr computations where possible; add condition number checks for diagnostics
-  if (hasStrictlyPositiveDiagonalElems()) // fail fast
+  if (!hasStrictlyPositiveDiagonalElems() || !hasFiniteElements())
   {
-    if (isSymmetric()) // fail fast
-    {
-      TriangularMatrix<ValueType_, Size_, true, IsRowMajor_> L{};
-      for (auto j = 0; j < Size_; ++j)
-      {
-        ValueType_ sum = this->at_unsafe(j, j);
-        for (auto k = 0; k < j; ++k)
-        {
-          sum -= math::pow<2>(L.at_unsafe(j, k));
-        }
-        if (!(sum > static_cast<ValueType_>(0))) // catches <= 0 and NaN, unlike sum <= 0
-        {
-          return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
-        }
-        L.at_unsafe(j, j) = std::sqrt(sum);
-
-        for (auto i = j + 1; i < Size_; ++i)
-        {
-          sum = this->at_unsafe(i, j);
-          for (auto k = 0; k < j; ++k)
-          {
-            sum -= L.at_unsafe(i, k) * L.at_unsafe(j, k);
-          }
-          L.at_unsafe(i, j) = sum / L.at_unsafe(j, j);
-        }
-      }
-      return std::move(L);
-    }
+    return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
+  }
+  if (!isSymmetric())
+  {
     return tl::unexpected<Errors>{Errors::matrix_not_symmetric};
   }
-  return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
+
+  TriangularMatrix<ValueType_, Size_, true, IsRowMajor_> L{};
+  for (auto j = 0; j < Size_; ++j)
+  {
+    ValueType_ sum = this->at_unsafe(j, j);
+    for (auto k = 0; k < j; ++k)
+    {
+      sum -= math::pow<2>(L.at_unsafe(j, k));
+    }
+    if (!(sum > static_cast<ValueType_>(0)) || !std::isfinite(sum))
+    {
+      return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
+    }
+    L.at_unsafe(j, j) = std::sqrt(sum);
+
+    for (auto i = j + 1; i < Size_; ++i)
+    {
+      sum = this->at_unsafe(i, j);
+      for (auto k = 0; k < j; ++k)
+      {
+        sum -= L.at_unsafe(i, k) * L.at_unsafe(j, k);
+      }
+      const auto element = sum / L.at_unsafe(j, j);
+      if (!std::isfinite(element))
+      {
+        return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
+      }
+      L.at_unsafe(i, j) = element;
+    }
+  }
+  return std::move(L);
 }
 
 // LDLT decomposition
@@ -134,41 +141,47 @@ template <typename ValueType_, sint32 Size_, bool IsRowMajor_>
 inline auto SquareMatrix<ValueType_, Size_, IsRowMajor_>::decomposeLDLT() const
     -> tl::expected<std::pair<TriangularMatrix<ValueType_, Size_, true, IsRowMajor_>, DiagonalMatrix<ValueType_, Size_>>, Errors>
 {
-  if (isSymmetric())
+  if (!isSymmetric())
   {
-    if (hasStrictlyPositiveDiagonalElems())
-    {
-      TriangularMatrix<ValueType_, Size_, true, IsRowMajor_> L{};
-      DiagonalMatrix<ValueType_, Size_>                      D{};
-      for (auto j = 0; j < Size_; ++j)
-      {
-        ValueType_ sum = this->at_unsafe(j, j);
-        for (auto k = 0; k < j; ++k)
-        {
-          sum -= D.at_unsafe(k) * L.at_unsafe(j, k) * L.at_unsafe(j, k);
-        }
-        if (!(sum > static_cast<ValueType_>(0))) // catches <= 0 and NaN, mirrors decomposeLLT
-        {
-          return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
-        }
-        D.at_unsafe(j)    = sum;
-        L.at_unsafe(j, j) = static_cast<ValueType_>(1);
-
-        for (auto i = j + 1; i < Size_; ++i)
-        {
-          sum = this->at_unsafe(i, j);
-          for (auto k = 0; k < j; ++k)
-          {
-            sum -= D.at_unsafe(k) * L.at_unsafe(i, k) * L.at_unsafe(j, k);
-          }
-          L.at_unsafe(i, j) = sum / D.at_unsafe(j);
-        }
-      }
-      return std::make_pair(std::move(L), std::move(D));
-    }
+    return tl::unexpected<Errors>{Errors::matrix_not_symmetric};
+  }
+  if (!hasStrictlyPositiveDiagonalElems() || !hasFiniteElements())
+  {
     return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
   }
-  return tl::unexpected<Errors>{Errors::matrix_not_symmetric};
+
+  TriangularMatrix<ValueType_, Size_, true, IsRowMajor_> L{};
+  DiagonalMatrix<ValueType_, Size_>                      D{};
+  for (auto j = 0; j < Size_; ++j)
+  {
+    ValueType_ sum = this->at_unsafe(j, j);
+    for (auto k = 0; k < j; ++k)
+    {
+      sum -= D.at_unsafe(k) * L.at_unsafe(j, k) * L.at_unsafe(j, k);
+    }
+    if (!(sum > static_cast<ValueType_>(0)) || !std::isfinite(sum))
+    {
+      return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
+    }
+    D.at_unsafe(j)    = sum;
+    L.at_unsafe(j, j) = static_cast<ValueType_>(1);
+
+    for (auto i = j + 1; i < Size_; ++i)
+    {
+      sum = this->at_unsafe(i, j);
+      for (auto k = 0; k < j; ++k)
+      {
+        sum -= D.at_unsafe(k) * L.at_unsafe(i, k) * L.at_unsafe(j, k);
+      }
+      const auto element = sum / D.at_unsafe(j);
+      if (!std::isfinite(element))
+      {
+        return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
+      }
+      L.at_unsafe(i, j) = element;
+    }
+  }
+  return std::make_pair(std::move(L), std::move(D));
 }
 
 // UDUT decomposition

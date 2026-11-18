@@ -12,6 +12,7 @@
 #include "math/linalg/rank1_update.hpp"           // IWYU pragma: keep
 #include "math/linalg/square_matrix.hpp"          // IWYU pragma: keep
 #include "math/linalg/triangular_matrix.hpp"      // IWYU pragma: keep
+#include <cmath>
 
 namespace tracking
 {
@@ -137,21 +138,84 @@ inline auto CovarianceMatrixFactored<ValueType_, Size_>::trace() const -> ValueT
 }
 
 template <typename ValueType_, sint32 Size_>
+auto CovarianceMatrixFactored<ValueType_, Size_>::root(bool allowSemidefinite) const
+    -> tl::expected<TriangularMatrix<ValueType_, Size_, false, true>, Errors>
+{
+  TriangularMatrix<ValueType_, Size_, false, true> root{};
+  for (sint32 j = 0; j < Size_; ++j)
+  {
+    const ValueType_ pivot = _d.at_unsafe(j);
+    if (!std::isfinite(pivot) || pivot < ValueType_{0} || (!allowSemidefinite && pivot == ValueType_{0}))
+    {
+      return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
+    }
+    for (sint32 i = 0; i <= j; ++i)
+    {
+      const auto element = _u.at_unsafe(i, j) * std::sqrt(pivot);
+      if (!std::isfinite(element))
+      {
+        return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
+      }
+      root.at_unsafe(i, j) = element;
+    }
+  }
+  return root;
+}
+
+template <typename ValueType_, sint32 Size_>
+auto CovarianceMatrixFactored<ValueType_, Size_>::hasFiniteUpperFactor() const noexcept -> bool
+{
+  for (sint32 j = 0; j < Size_; ++j)
+  {
+    for (sint32 i = 0; i <= j; ++i)
+    {
+      if (!std::isfinite(_u.at_unsafe(i, j)))
+      {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+template <typename ValueType_, sint32 Size_>
+auto CovarianceMatrixFactored<ValueType_, Size_>::isPositiveDefinite() const noexcept -> bool
+{
+  return _d.isPositiveDefinite() && hasFiniteUpperFactor();
+}
+
+template <typename ValueType_, sint32 Size_>
+auto CovarianceMatrixFactored<ValueType_, Size_>::isPositiveSemiDefinite() const -> bool
+{
+  return _d.isPositiveSemiDefinite() && hasFiniteUpperFactor();
+}
+
+template <typename ValueType_, sint32 Size_>
 inline auto CovarianceMatrixFactored<ValueType_, Size_>::inverse() const -> tl::expected<CovarianceMatrixFactored, Errors>
 {
-  // we use the transpose of the input matrix to get a column major matrix
-  const auto composed = tracking::math::SquareMatrix<ValueType_, Size_, false>{this->operator()().transpose()};
-  // we decompose the input matrix into LDLt form, with L being a column major lower triangular matrix
-  const auto ldlt = composed.decomposeLDLT();
-  if (ldlt.has_value())
+  if (!isPositiveDefinite())
   {
-    const auto [l, d] = ldlt.value();
-    // we calc the inverse of L and D and map the inv(L).transpose() to U being again a row major upper triangular matrix
-    // the resulting UDUt matrix describes the covariance matrix in information form, i.e. the inverse covariance matrix
-    return CovarianceMatrixFactored{std::move(l.inverse().transpose()), std::move(d.inverse())};
+    return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
+  }
+  
+  const auto inverseWeights = _d.inverse();
+  if (!inverseWeights.isPositiveDefinite())
+  {
+    return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
   }
 
-  return tl::unexpected<Errors>{ldlt.error()};
+  // Factor U^-T D^-1 U^-1 directly from the columns of U^-T.
+  // The factorization needs row-major U^-T. inverse() on U gives U^-1, and
+  // inverse() on U.transpose() preserves its column-major layout. Solving with
+  // a row-major identity produces U^-T in the required layout without a copy.
+  const Matrix<ValueType_, Size_, Size_, true> columns{_u.transpose().solve(SquareMatrix<ValueType_, Size_, true>::Identity())};
+  CovarianceMatrixFactored                     result{};
+  if (!ModifiedGramSchmidt<ValueType_, Size_>::run(
+          result._u, result._d, SquareMatrix<ValueType_, Size_, true>{}, columns, inverseWeights, ValueType_{0}))
+  {
+    return tl::unexpected<Errors>{Errors::matrix_not_positive_definite};
+  }
+  return result;
 }
 
 template <typename ValueType_, sint32 Size_>

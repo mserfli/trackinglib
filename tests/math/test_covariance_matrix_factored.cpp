@@ -12,6 +12,7 @@
 #include "trackingLib/math/linalg/covariance_matrix_full.hpp"         // IWYU pragma: keep
 #include "trackingLib/math/linalg/square_matrix.h"
 #include <cmath>
+#include <limits>
 #include <tuple>
 
 // instatiate all templates for full coverage report
@@ -1064,4 +1065,32 @@ TEST(CovarianceMatrixFactored, inverse_NegativeDefiniteMatrix_ExpectError) // NO
   // Test inverse() - should return error
   auto result = cov.inverse();
   EXPECT_FALSE(result.has_value());
+}
+
+// Repository operation__expectation naming convention.
+TEST(CovarianceMatrixFactored,
+     definiteness__RejectsNonfiniteFactors) // NOLINT(google-readability-avoid-underscore-in-googletest-name)
+{
+  auto covariance            = CovarianceMatrixFactored<double, 2>::Identity();
+  covariance._d.at_unsafe(0) = std::numeric_limits<double>::infinity();
+  EXPECT_FALSE(covariance.isPositiveDefinite());
+  EXPECT_FALSE(covariance.isPositiveSemiDefinite());
+  EXPECT_FALSE(covariance.inverse());
+
+  covariance                    = CovarianceMatrixFactored<double, 2>::Identity();
+  covariance._u.at_unsafe(0, 1) = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_FALSE(covariance.isPositiveDefinite());
+  EXPECT_FALSE(covariance.isPositiveSemiDefinite());
+  EXPECT_FALSE(covariance.inverse());
+}
+
+// Repository operation__expectation naming convention.
+TEST(CovarianceMatrixFactored,
+     inverse__RejectsNonfiniteReciprocal) // NOLINT(google-readability-avoid-underscore-in-googletest-name)
+{
+  auto covariance            = CovarianceMatrixFactored<double, 2>::Identity();
+  covariance._d.at_unsafe(0) = std::numeric_limits<double>::denorm_min();
+
+  EXPECT_TRUE(covariance.isPositiveDefinite());
+  EXPECT_FALSE(covariance.inverse());
 }

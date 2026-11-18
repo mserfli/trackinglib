@@ -72,7 +72,7 @@ Branches: `feat/<kebab-case-description>` (e.g. `feat/math-optimization-analysis
 Header-only C++ library, layered under `include/trackingLib/`:
 
 ```
-base/     Foundation types & contracts. first_include.h must be the first include in every header.
+base/     Foundation types & contracts. Declaration headers include first_include.h first.
 env/      Environment models (EgoMotion) for moving-sensor compensation.
 math/     Self-contained linear algebra (Matrix, SquareMatrix, TriangularMatrix, DiagonalMatrix,
           Vector, CovarianceMatrixFull/Factored) + analysis functions.
@@ -114,11 +114,9 @@ a no-transform fast path.
   the rule-of-5 block (ctors/assignment operators/dtor), before any other public methods — they're
   part of the class's construction story and belong next to it, not buried among unrelated behavior.
 - **Formatting**: clang-format shall be used given the `.clang-format` configuration to keep code formatting consistent. Run it before committing.
-- **Static analysis (on demand)**: when requested, clang-tidy uses `WarningsAsErrors: "*"`
-  (see `.clang-tidy` for the enabled
-  families and the explicit disables, e.g. `readability-magic-numbers`, `readability-identifier-length`).
-  Identifier-naming conventions are present in `.clang-tidy` but currently commented out /
-  not enforced — don't assume they're active.
+- **Clang-tidy auto-fix**: after creating or updating C++ code, use the
+  [clang-tidy-autofix skill](.codex/skills/clang-tidy-autofix/SKILL.md) on the affected files.
+  Review every automatic fix before applying it, and run the relevant checks afterward.
 - **Doxygen**: triple-slash `///`, backslash commands, never `@`-style:
   ```cpp
   /// \brief Element read-only access with bounds checking
@@ -129,8 +127,9 @@ a no-transform fast path.
   Every class/function needs `\brief`; every template parameter needs `\tparam`; every parameter
   needs `\param[in]`/`\param[out]`.
 - **Template headers**: put declarations, class layouts, and type aliases in `.h` files.
-  Put template function and member definitions in the matching `.hpp` files. Each `.hpp`
-  includes its declaration header, with `base/first_include.h` still first. Include the
+  Put template function and member definitions in the matching `.hpp` files. Include
+  `base/first_include.h` first in each declaration header. Include the corresponding `.h`
+  first in each `.hpp`, which gets `base/first_include.h` through that `.h`. Include the
   `.hpp` wherever its definitions must be visible for template instantiation. Add
   `// IWYU pragma: keep` to a required include when IWYU might otherwise remove it,
   and state which template definitions it supplies.
@@ -141,17 +140,15 @@ a no-transform fast path.
   prerequisite includes) — enforced by the `header_tests` CMake target (see Commands above), not
   just a style preference.
 
-# Optional clang-tidy validation (on demand)
+# Clang-tidy auto-fix and full validation
 
 For changes to repository-owned C++ code or its build configuration, run clang-format on
-changed C++ files and the relevant build, test, and standalone-header checks.
-**clang-tidy is optional and runs only when the user explicitly requests it.** Do not launch
-it automatically before declaring a task complete or submitting a PR. Omitting an unrequested
-scan does not leave a required gate incomplete. Documentation-only changes do not require a
-C++ scan. clang-tidy is not currently enforced by CI.
+changed C++ files and the relevant build, test, and standalone-header checks. Run the
+focused clang-tidy auto-fix and review for C++ code changes. Documentation-only edits
+do not require a scan.
 
-When the user requests clang-tidy validation, follow the complete procedure below and report
-its results. Never claim static-analysis coverage for checks that were not performed.
+Run the full inventory below when the user explicitly requests full clang-tidy
+validation. Report only the coverage actually run.
 
 - Use the checked-in `.clang-tidy` with warnings-as-errors. Do not override checks or weaken
   the policy to obtain a clean result. Configuration changes still require user approval.
@@ -167,7 +164,7 @@ its results. Never claim static-analysis coverage for checks that were not perfo
   logs, not just a process exit or absence of warning text. Retain commands, tool version,
   policy, logs, and results in the analysis build directories. Use an unused output directory
   for each run; do not overwrite completed evidence. Bound concurrency to available memory.
-- Review fixes individually; do not apply blanket automatic fixes. Preserve C++17 support,
+- Run automatic fixes through the focused skill and review them individually. Preserve C++17 support,
   public interfaces, numerical values/evaluation order, and no-allocation/no-exception contracts.
   In particular, `auto` can retain a reference wrapper into a temporary where an explicit
   numeric type copies the value. Run relevant regressions and compare deterministic example

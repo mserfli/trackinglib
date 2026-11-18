@@ -138,6 +138,14 @@ public:
   /// \note uses SquareMatrix::determinant
   [[nodiscard]] auto determinant() const -> ValueType_ { return BaseSquareMatrix::determinant(); }
 
+  /// \brief Compute the upper triangular root B such that P = B B-transpose.
+  /// Reverse-order Cholesky matches the UD root orientation so both UKF policies
+  /// place sigma points along the same directions.
+  /// \param[in] allowSemidefinite Preserve zero noise pivots when true.
+  /// \return The root or an error when the covariance cannot be factored.
+  [[nodiscard]] auto root(bool allowSemidefinite = false) const
+      -> tl::expected<TriangularMatrix<ValueType_, Size_, false, true>, Errors>;
+
   /// \brief Calculates the matrix inverse using Cholesky decomposition
   ///
   /// Computes the inverse of the covariance matrix using Cholesky decomposition.

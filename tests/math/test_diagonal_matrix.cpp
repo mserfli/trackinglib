@@ -975,3 +975,17 @@ TEST(DiagonalMatrix, isPositiveSemiDefinite_ZeroDiagonal_AgreesWithFullSquare__P
   EXPECT_TRUE(diagMat.isPositiveSemiDefinite());
   EXPECT_TRUE(equivalentFull.isPositiveSemiDefinite());
 }
+
+// Repository operation__expectation naming convention.
+TEST(DiagonalMatrix, definiteness__RejectsNonfinitePivots) // NOLINT(google-readability-avoid-underscore-in-googletest-name)
+{
+  auto matrix = DiagonalMatrix<double, 2>::Identity();
+  for (const double entry : {std::numeric_limits<double>::infinity(),
+                             -std::numeric_limits<double>::infinity(),
+                             std::numeric_limits<double>::quiet_NaN()})
+  {
+    matrix.at_unsafe(1) = entry;
+    EXPECT_FALSE(matrix.isPositiveDefinite());
+    EXPECT_FALSE(matrix.isPositiveSemiDefinite());
+  }
+}
