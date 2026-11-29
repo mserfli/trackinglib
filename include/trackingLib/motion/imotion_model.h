@@ -1,5 +1,5 @@
-#ifndef D33C0BB9_EF21_44C6_8DAD_0C38C418D824
-#define D33C0BB9_EF21_44C6_8DAD_0C38C418D824
+#ifndef C0448D49_9F5A_4833_A8FF_8BA27839103F
+#define C0448D49_9F5A_4833_A8FF_8BA27839103F
 
 #include "base/first_include.h" // IWYU pragma: keep
 #include "base/require_abstract_intf.h"
@@ -7,15 +7,19 @@
 #include "filter/information_filter.h"
 #include "filter/kalman_filter.h"
 #include "filter/unscented_information_filter.h"
+#include "filter/unscented_information_filter.hpp" // IWYU pragma: keep -- Unscented filter template definitions.
 #include "filter/unscented_kalman_filter.h"
+#include "filter/unscented_kalman_filter.hpp" // IWYU pragma: keep -- Unscented filter template definitions.
 #include "filter/update_mode.h"
 #include "math/linalg/contracts/covariance_matrix_policy_intf.h" // IWYU pragma: keep
 #include "math/linalg/conversions/covariance_matrix_conversions.hpp"
 #include "math/linalg/errors.h"
 #include "motion/contracts/motion_model_intf.h"
-#include "motion/generic_predict.hpp"   // IWYU pragma: keep
-#include "motion/generic_update.hpp"    // IWYU pragma: keep
-#include "motion/motion_model_traits.h" // IWYU pragma: keep
+#include "motion/generic_predict.hpp"           // IWYU pragma: keep
+#include "motion/generic_predict_unscented.hpp" // IWYU pragma: keep -- Unscented prediction template definitions.
+#include "motion/generic_update.hpp"            // IWYU pragma: keep
+#include "motion/generic_update_unscented.hpp"  // IWYU pragma: keep -- Unscented correction template definitions.
+#include "motion/motion_model_traits.h"         // IWYU pragma: keep
 #include "motion/state_mem.h"
 
 #include <type_traits>
@@ -217,47 +221,51 @@ public:
     BaseGenericPredict::run(dt, filter, egoMotion);
   }
 
-  /// \brief Reserved checked unscented prediction dispatch on physical x,P; defined in later integration tasks.
-  /// \param[in] dt Prediction interval
-  /// \param[in] filter Unscented filter configuration
-  /// \param[in] egoMotion Ego motion and uncertainty
-  /// \return Success or a numerical/configuration error; failure leaves both stored objects unchanged
-  auto predict(value_type                       dt,
-               const UnscentedKalmanFilterType& filter,
-               const EgoMotionType&             egoMotion) -> tl::expected<void, math::Errors>;
+  /// \brief Predict the stored physical state and covariance using sigma points.
+  /// \param[in] dt Elapsed interval.
+  /// \param[in] filter Unscented filter settings.
+  /// \param[in] egoMotion Ego motion and uncertainty.
+  void predict(value_type dt, const UnscentedKalmanFilterType& filter, const EgoMotionType& egoMotion)
+  {
+    generic::PredictUnscented(static_cast<MotionModel_&>(*this), dt, filter, egoMotion);
+  }
 
-  /// \brief Reserved joint-moment unscented measurement dispatch on physical x,P.
-  /// \tparam UpdateMode_ Block for full or Sequential for full/UD
-  /// \tparam ObservationModels_ Concrete observation types
-  /// \param[in] filter Unscented filter configuration
-  /// \param[in] egoMotion Sensor platform motion
-  /// \param[in] observationModels Observations to stack before correction
-  /// \return Success or an error, committing vector and matrix together only on success
+  /// \brief Correct the stored physical state and covariance with stacked observations.
+  /// \tparam UpdateMode_ Block or Sequential.
+  /// \tparam ObservationModels_ Concrete observation types.
+  /// \param[in] filter Unscented filter settings.
+  /// \param[in] egoMotion Sensor platform motion.
+  /// \param[in] observationModels Observations to stack.
   template <typename UpdateMode_ = filter::update_mode::Default<CovarianceMatrixPolicy>, typename... ObservationModels_>
-  auto update(const UnscentedKalmanFilterType& filter,
+  void update(const UnscentedKalmanFilterType& filter,
               const EgoMotionType&             egoMotion,
-              const ObservationModels_&... observationModels) -> tl::expected<void, math::Errors>;
+              const ObservationModels_&... observationModels)
+  {
+    generic::UpdateUnscented<UpdateMode_>(static_cast<MotionModel_&>(*this), filter, egoMotion, observationModels...);
+  }
 
-  /// \brief Reserved checked unscented prediction dispatch on information y,Y; defined in later integration tasks.
-  /// \param[in] dt Prediction interval
-  /// \param[in] filter Unscented filter configuration
-  /// \param[in] egoMotion Ego motion and uncertainty
-  /// \return Success or a numerical/configuration error; failure leaves both stored objects unchanged
-  auto predict(value_type                            dt,
-               const UnscentedInformationFilterType& filter,
-               const EgoMotionType&                  egoMotion) -> tl::expected<void, math::Errors>;
+  /// \brief Predict the stored information vector and matrix using sigma points.
+  /// \param[in] dt Elapsed interval.
+  /// \param[in] filter Unscented filter settings.
+  /// \param[in] egoMotion Ego motion and uncertainty.
+  void predict(value_type dt, const UnscentedInformationFilterType& filter, const EgoMotionType& egoMotion)
+  {
+    generic::PredictUnscented(static_cast<MotionModel_&>(*this), dt, filter, egoMotion);
+  }
 
-  /// \brief Reserved joint-moment unscented measurement dispatch on information y,Y.
-  /// \tparam UpdateMode_ Block for full or Sequential for full/UD
-  /// \tparam ObservationModels_ Concrete observation types
-  /// \param[in] filter Unscented filter configuration
-  /// \param[in] egoMotion Sensor platform motion
-  /// \param[in] observationModels Observations to stack before correction
-  /// \return Success or an error, committing vector and matrix together only on success
+  /// \brief Correct the stored information vector and matrix with stacked observations.
+  /// \tparam UpdateMode_ Block or Sequential.
+  /// \tparam ObservationModels_ Concrete observation types.
+  /// \param[in] filter Unscented filter settings.
+  /// \param[in] egoMotion Sensor platform motion.
+  /// \param[in] observationModels Observations to stack.
   template <typename UpdateMode_ = filter::update_mode::Default<CovarianceMatrixPolicy>, typename... ObservationModels_>
-  auto update(const UnscentedInformationFilterType& filter,
+  void update(const UnscentedInformationFilterType& filter,
               const EgoMotionType&                  egoMotion,
-              const ObservationModels_&... observationModels) -> tl::expected<void, math::Errors>;
+              const ObservationModels_&... observationModels)
+  {
+    generic::UpdateUnscented<UpdateMode_>(static_cast<MotionModel_&>(*this), filter, egoMotion, observationModels...);
+  }
 
   /// \brief Kalman measurement update of the underlying MotionModel (state space)
   ///
@@ -375,4 +383,4 @@ auto ExtendedMotionModel<MotionModel_, MotionModelTrait_>::invertCov() -> tl::ex
 } // namespace motion
 } // namespace tracking
 
-#endif // D33C0BB9_EF21_44C6_8DAD_0C38C418D824
+#endif // C0448D49_9F5A_4833_A8FF_8BA27839103F

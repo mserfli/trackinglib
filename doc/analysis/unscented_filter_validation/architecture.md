@@ -1,153 +1,74 @@
-# Unscented integration architecture (tasks 1–2)
+# Unscented Kalman and Information Filters
 
-This is the API contract for tasks 3–9 of
-[the integration plan](../../../plans/recent/ukf-uif-library-integration.md).
-The forward hooks and dispatch declarations exist; UKF/UIF are incomplete types,
-not runnable filters yet. No unscented numerical implementation is claimed.
-The plan's simple-scenario acceptance matrix is adopted before implementation.
-
-## Public types and construction
-
-Use `filter::UnscentedKalmanFilter<Policy>` and
-`filter::UnscentedInformationFilter<Policy>`; the existing UKF header is retained.
-`ExtendedMotionModel` exposes `UnscentedKalmanFilterType` and
-`UnscentedInformationFilterType`. For example:
+The concrete motion model exposes `UnscentedKalmanFilterType` and
+`UnscentedInformationFilterType` for its covariance policy. UKF expects
+physical state and covariance `(x,P)`. UIF expects information parameters
+`(y,Y)` with `Y=P⁻¹` and `y=Yx`, and requires a positive-definite prior.
+The model stores whichever representation its caller supplies.
 
 ```cpp
 using Policy = tracking::math::FullCovarianceMatrixPolicy<double>;
 using Model = tracking::motion::MotionModelCV<Policy>;
-using UKF = Model::UnscentedKalmanFilterType;
-using UIF = Model::UnscentedInformationFilterType;
-// Substitute FactoredCovarianceMatrixPolicy<double> for native UD storage.
-```
-
-The planned filter default constructor selects alpha=1, beta=2, kappa=0.
-A `TryCreate(settings)` factory returns `tl::expected<Filter, math::Errors>`;
-settings contain scalar alpha, beta, kappa. Reject nonfinite values, alpha<=0,
-and nonpositive/nonfinite n+lambda at the dimension-specific call boundary.
-Use separate mean and covariance weights, including negative central weights.
-Filter settings are immutable after construction; per-call workspaces hold data.
-A default instance is valid for every positive supported state dimension.
-
-Checked concrete-model dispatch returns `tl::expected<void, math::Errors>`:
-
-```cpp
+const Model::UnscentedKalmanFilterType filter{};
 model.predict(dt, filter, ego);
-model.update<filter::update_mode::Sequential>(filter, ego, sensor1, sensor2);
+model.update(filter, ego, observations...);
 ```
 
-These overloads are declared on ExtendedMotionModel and are nonvirtual.
-IMotionModel and its existing pure virtual requirements remain unchanged.
-Future definitions dispatch to `generic::PredictUnscented<Model,Policy>` and
-`generic::UpdateUnscented<Model,Policy>`, shared by UKF/UIF. A later options
- overload adds `PredictionOptions<Model::NUM_PROC_NOISE_VARIABLES>` after ego,
-containing fixed-size per-disturbance variance multipliers defaulting to one.
-The three-argument overload delegates with defaults. Validate all multipliers
-finite and nonnegative, apply to Q at preparation, and share this option with
-legacy filters through additive checked overloads; retain their void APIs.
+Full storage defaults to Block, and UD defaults to Sequential. The two full
+update tags consume the same joint moments. Native UD exposes Sequential.
+The filter's `TryCreate(settings)` returns an expected configuration result.
+Its effective scaling is checked again at the sampling dimension in use.
 
-## Representation boundaries and failure
+## Sigma points and prediction
 
-UKF's model storage is physical x,P. UIF's storage is y=Y*x,Y=P inverse.
-Construction of a motion model does not tag its representation: the caller must
-supply the representation required by the selected filter. Switching filters
-requires converting both objects. In particular, physical getters must not be
-used on UIF storage; use checked decoding into a separate physical result.
+The transform draws `2n+1` sigma points as described by Julier and Uhlmann.
+The scaled weights use `lambda=alpha²(n+kappa)-n` and defaults
+`alpha=1,beta=2,kappa=0`. Choosing `alpha=1,beta=0` recovers the original weight
+rule for the same kappa. The source documents both references.
+[Weights class](../../../include/trackingLib/filter/unscented_transform.h)
 
-Add output-first `InformationFromMoment` and `MomentFromInformation` helpers in
-`math/linalg/conversions/`, returning expected<void,Errors> and transforming both
-vector and matrix atomically. Do not reuse legacy invertCov/vector conversion
-as a checked boundary: its independent mutations and pivot clamps are unsuitable.
-A proper finite positive-definite prior is mandatory for either representation.
-Zero/singular information priors fail; legacy IF initialization remains supported
-by its existing path. UD conversion uses factor solves and weighted factorization,
-never dense inverse/refactorization. Canonical moment roots are U_P sqrt(D_P)
-for both policies, even when starting from information factors.
+Each column of `SigmaPointSet` holds a vector. Its value dimension can change
+as the points pass through a model, while the sampling dimension determines
+the number of columns. Both covariance policies provide an upper root
+`B=U sqrt(D)` satisfying `P=BBᵀ` so their sampling directions agree.
 
-New checked operations calculate into candidate vector/matrix storage and commit
-only after every check succeeds. Append specific errors for nonfinite inputs,
-invalid transform settings, ambiguous angular chart, invalid solve and failed
-signed downdate; retain all existing enum values. Nonpositive prior pivots use
-matrix_not_positive_definite. No jitter, clipping, pseudoinverse, or fallback.
-Check resulting factors, moments and arithmetic in Release as well as Debug.
-Finite input alone does not guarantee finite arithmetic. Legacy behavior and
-legacy conversion APIs remain intact.
+Prediction samples the joint state and three ego displacement components.
+The state and ego errors are assumed independent and ego displacement errors
+can be correlated or semidefinite. Each point passes through ego compensation
+and the process model. Prediction adds `GQGᵀ`, evaluated at the nominal
+compensated state, as locally additive process noise.
 
-## Forward capabilities and compatibility
+## Measurement correction
 
-CV and CA now offer const overloads with output first:
+Correction draws fresh sigma points from the predicted moments, including
+process noise. The observations are stacked before computing the joint moments.
+Their additive noise is independent between sensors and can be correlated
+within each sensor. The shared state induces cross correlations between
+measurements. Bearing means and deviations use a local angular chart, and
+the concrete observation model computes the measured residual. Neither the
+process nor measurement Jacobian is needed.
 
-* `applyProcessModel(result, state, dt)`
-* `compensateState(result, state, displacement, geometry)`
-* `computeProcessNoise(G, Q, compensatedState, dt)`
+UKF uses the innovation covariance `S` and state-measurement cross covariance
+`Pxz`. Using an upper root `B` of `S`, it solves `BC=Pxzᵀ` and
+`Br=innovation`. The updates are `x += Cᵀr` and `P -= CᵀC`.
 
-The two state transformations support output/input aliasing. Mutating wrappers
-delegate to these formulas; explicit calls never modify model storage. Raw COG
-displacement is [dx,dy,dpsi]; it avoids building a fictitious uncertain EgoMotion
-for each sigma point. Noise preparation is state-explicit even though Cartesian
-CV/CA ignore state and delegate to existing static G/Q formulas, preserving their
-units, variances and powers of dt. Turning models may use the state to project
-noise. Evaluate this hook once on the compensated nominal pre-prediction state.
+UIF computes the regression coefficient `H=PxzᵀY` and residual covariance
+`Omega` from the columns `dz-H dx` and additive noise. It solves `BC=H`
+and `Br=innovation+Hx` with the upper root of `Omega`, then applies
+`y += Cᵀr` and `Y += CᵀC`.
 
-The new generic path checks these capabilities only on unscented use, with
-C++17 detection/static_assert messages per missing hook. Do not extend the
-legacy MotionModelIntf contract, which requires static Q/G. Third-party concrete
-models can supply these overloads alongside existing methods or use a concrete
-adapter exposing state types, named indices, storage access and these hooks.
-A forward-only adapter may call the generic engine without inheriting the
-EKF-shaped legacy contract. No new pure virtual methods are required. Existing
-third-party EKF/IF implementations need no source changes.
+The UD path uses weighted factorization and rank-one operations for covariance
+and information matrices. UIF converts between state and information matrices
+through covariance `inverse()`, which keeps native UD inversion factored.
+The associated vector conversions use `operator()()` and matrix-vector
+multiplication, so they compose a temporary dense matrix for UD storage.
 
-Observation evaluation uses concrete predictMeasurement(state,egoMotion) and
-computeInnovation(measured,predicted), including sensor pose and lever-arm
-velocity. Neither transition A nor observation Jacobian is used. Preserve CV
-[X,VX,Y,VY], CA [X,VX,AX,Y,VY,AY], and future CTRV [X,Y,PSI,OMEGA,V],
-CTRA [X,Y,PSI,OMEGA,V,A]. Heading stays unwrapped and speed remains signed.
-Use wrapped observation deviations consistently within a local bearing chart;
-reject ambiguous charts instead of normalizing information-vector components.
+## Failure behavior
 
-## Shared fixed-size workspaces and modes
-
-Prediction dimension is always d=DimX+3, including zero-variance ego columns.
-Use 2d+1 joint columns for independent prior and ego errors; transform each by
-f(compensate(x,delta),dt). Add nominal GQG transpose after transformation.
-Measurement redraws 2DimX+1 points from the complete predicted covariance.
-Stack sensors before moments; retain cross moments and full statistical residual
-correlations. Workspace dimensions depend only on model and sensor template
-sizes, with no allocation, exceptions, shared static scratch or threading.
-
-Predict workspace owns joint points, transformed points, weights, root/factor
-scratch, candidate state, ego/noise columns and process projection. Update
-workspace owns state/observation clouds, means, deviations, rectangular Pxz,
-innovation factors, candidate storage and statistical residual columns. Exact
-byte counts will be recorded when task 3 fixes the primitive types.
-Full policy defaults to Block, UD to Sequential; full Sequential is a reference
-using the same fixed joint moments. Reject UD Block at compile time. Whiten S
-for UKF and Omega for UIF, not merely R. Separately repeated nonlinear calls
-redraw points and are not promised to commute.
-
-UIF computes H=Pxz transpose Y, b=zbar-Hx and Omega from residual columns
-(dz-H dx) plus R columns. Update y,Y directly by information increments;
-never invert a covariance posterior as a substitute. Prediction may decode to
-physical moments and restore information storage. Native UD paths preserve
-factors with checked signed operations, accumulating positive columns first.
-
-## Acceptance fixed before broad implementation
-
-The eleven rows of the plan's acceptance matrix are mandatory across all four
-variants, with full Sequential also checked against full Block. Affine cases
-compare against independent KF/IF; nonlinear cases use analytic moments or
-independent quadrature. Include mounted sensors, stacked correlated residuals,
-angle crossings, signed speed, zero/rank-deficient noise, dt=0 and atomic errors
-in production and NDEBUG. A forward-only adapter proves Jacobians are unused.
-
-For double, well-conditioned affine/moment/parity cases use absolute 1e-10 plus
-relative 1e-9 per element; finite-difference Jacobians use step 1e-5 and absolute
-2e-9 for the task-1 double fixtures. Ill-scaled cases must declare condition-based
-bounds before execution (relative tolerance proportional to machine epsilon
-and conditioning, with documented scale). Do not loosen after observing results.
-Use seeds 17,29,43,71,101 for stochastic scenarios, identical truth/noise across
-variants and no scenario-specific tuning. Report per-seed errors, NEES/NIS,
-uncertainty and every numerical failure; finite-run NEES need not equal nominal.
-The nonlinear x-squared reference and all matrix/factor reconstruction tests in
-the plan remain hard gates. Figure-eight evaluation is outside this work.
+The public predict and update operations return `void`, like EKF and IF.
+An invalid effective scaling, a missing required root, or an ambiguous bearing
+chart causes a local early return. The chart requires the wrapped deviations
+from the central observation and the chart mean to stay below 90 degrees in
+magnitude. A nonfinite whitened scalar contribution is skipped. Existing
+pivot safeguards apply. Operation-wide diagnostics and rollback semantics
+belong to the separate library-wide numerical error contract.

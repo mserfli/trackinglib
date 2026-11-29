@@ -1,7 +1,7 @@
 # Overview
 
 trackinglib is an academic, header-only C++17 library implementing Kalman-filter-family object
-tracking (EKF, IF; UKF stubbed) with a choice of full or UDU-factored covariance representations
+tracking (EKF, IF, UKF and UIF) with a choice of full or UDU-factored covariance representations
 and built-in ego-motion compensation. It's held to AUTOSAR C++14 safety constraints (see
 Constraints below) despite being a research/education target, not a shipped product.
 
@@ -77,7 +77,7 @@ env/      Environment models (EgoMotion) for moving-sensor compensation.
 math/     Self-contained linear algebra (Matrix, SquareMatrix, TriangularMatrix, DiagonalMatrix,
           Vector, CovarianceMatrixFull/Factored) + analysis functions.
           math/linalg/conversions/ centralizes all cross-type conversions.
-filter/   KalmanFilter (EKF), InformationFilter, UnscentedKalmanFilter (stub, unimplemented).
+filter/   KalmanFilter (EKF), InformationFilter, UnscentedKalmanFilter, UnscentedInformationFilter.
 motion/   MotionModelCV / MotionModelCA, built via CRTP on generic::Predict / generic::Update,
           policy-based over the covariance representation (full vs. UDU-factored).
 observation/  Observation models (position, velocity, range-bearing, range-bearing-doppler),
@@ -96,6 +96,12 @@ Measurement-update flow (mirrors prediction): `MotionModelCV::update()` → `gen
 observation models in one call. Sequential (scalar/rank-1) updates support a correlated R by
 decorrelating first via UDU (`filter/measurement_decorrelation.hpp`); an already-diagonal R takes
 a no-transform fast path.
+
+CV and CA expose unscented prediction and correction through their filter-tag overloads.
+The generic unscented path propagates sigma points through the motion and observation
+models. The UKF takes a state and covariance, and the UIF takes the corresponding
+information vector and matrix. See the
+[unscented filter architecture](doc/analysis/unscented_filter_validation/architecture.md).
 
 # Code style & conventions
 
@@ -247,11 +253,6 @@ Ask first:
   circular-arc kinematics/Jacobian math) except one contract gap: `computeQ`/`computeG` are
   static-asserted `static` in `contracts/motion_model_intf.h`, which blocks the state-dependent
   (heading-projected) process noise a turning model naturally needs.
-- `UnscentedKalmanFilter` is a header stub — not implemented. Non-trivial because the current
-  motion-model contract is EKF-shaped by construction (`computeA`/Jacobian is a required method
-  that UKF never uses); needs either a parallel UKF-specific contract or a new
-  `generic::PredictUnscented` path. Only pays off once paired with a genuinely nonlinear model
-  (i.e. sequence after CTRV/CTRA, not before).
 - No IMM (Interacting Multiple Model) wrapper, and no precedent for one in the repo. Feasible
   without violating the no-dynamic-allocation constraint (a compile-time tuple-of-models fits
   better than runtime type erasure), and `state_vec_converter.h`/`state_cov_converter.h` already

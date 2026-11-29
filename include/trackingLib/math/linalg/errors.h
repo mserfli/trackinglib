@@ -1,5 +1,5 @@
-#ifndef B03BEBEF_0868_4245_A0B5_AD255C4514FE
-#define B03BEBEF_0868_4245_A0B5_AD255C4514FE
+#ifndef B40F5907_697B_4CF2_BB2B_F9A472993C72
+#define B40F5907_697B_4CF2_BB2B_F9A472993C72
 
 #include "base/first_include.h" // IWYU pragma: keep
 
@@ -43,9 +43,10 @@ enum class Errors : sint32
   invalid_initializer_list_col_count, ///< Initializer list has incorrect number of columns
   invalid_initializer_list_size,      ///< Flat initializer list has incorrect number of elements
   matrix_not_unit_upper_triangular,   ///< Extracted upper triangle does not have a unit diagonal
+  invalid_transform_settings,         ///< Invalid unscented transform settings
 };
 
 } // namespace math
 } // namespace tracking
 
-#endif // B03BEBEF_0868_4245_A0B5_AD255C4514FE
+#endif // B40F5907_697B_4CF2_BB2B_F9A472993C72

@@ -35,3 +35,6 @@ target_include_directories(
 )
 
 target_link_libraries(single_nonlinear_figure8_object_tracking PUBLIC trackingLib::trackingLib)
+
+add_executable(single_unscented_object_tracking single_unscented_object_tracking.cpp)
+target_link_libraries(single_unscented_object_tracking PRIVATE trackingLib::trackingLib)

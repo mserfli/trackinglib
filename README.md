@@ -28,7 +28,7 @@ The measurement update flow — how the observation models are evaluated and how
 
 ## Key Concepts
 
-**Library Design**: Header-only C++ library for academic object tracking using Extended Kalman Filter (EKF) and Information Filter (IF) variants on the available motion models. All motion models can be configured to use a factored or normal covariance matrix and have a predictor with built-in support for the ego motion compensation. Measurement updates are driven by interchangeable observation models (position, velocity, range-bearing, range-bearing-doppler) that can be composed into a single joint update, with the block or sequential update algorithm selected at compile time to match the covariance representation.
+**Library Design**: Header-only C++ library for academic object tracking using Extended Kalman Filter (EKF), Information Filter (IF), Unscented Kalman Filter (UKF), and Unscented Information Filter (UIF) variants on the available motion models. All motion models can be configured to use a factored or normal covariance matrix and have a predictor with built-in support for the ego motion compensation. Measurement updates are driven by interchangeable observation models (position, velocity, range-bearing, range-bearing-doppler) that can be composed into a single joint update, with the block or sequential update algorithm selected at compile time to match the covariance representation.
 
 The factored implementations are mainly based on publications from D'Souza, Bierman, Thornton, Carlson (see References).
 
@@ -181,7 +181,7 @@ see the [safety review](doc/checked_construction.md#safety-policy-qualification-
 
 ## Visualized Examples
 
-Both `examples/*.cpp` can optionally export a per-step CSV alongside their console output, rendered
+The three visualized examples below can optionally export a per-step CSV alongside their console output, rendered
 into an animated GIF by `examples/viz/render.py` (ground truth, noisy measurements, the filter's
 estimated track, and a 1-sigma covariance ellipse). See [examples/viz/README.md](examples/viz/README.md)
 for how to regenerate these.
@@ -206,13 +206,32 @@ above:
 
 ![Single nonlinear figure-8 object tracking](doc/media/single_nonlinear_figure8_tracking.gif)
 
+## Unscented Kalman and Information Filters
+
+UKF and UIF support CV and CA motion models with full or UD covariance storage.
+They propagate sigma points through ego compensation, prediction, and the
+observation models. UKF stores state and covariance `(x, P)`, while UIF stores
+information parameters `(y, Y)`. Both follow the legacy `void` prediction and
+correction interface with local defensive skips.
+
+From the repository root, build and run the example with a filter and storage
+policy. The available arguments are `ukf` or `uif`, followed by `full` or `ud`.
+
+```bash
+cmake -S . -B build -DBUILD_EXAMPLES=ON
+cmake --build build --target single_unscented_object_tracking
+build/examples/single_unscented_object_tracking uif ud
+```
+
+See the [architecture](doc/analysis/unscented_filter_validation/architecture.md)
+for the representation, noise assumptions, and error handling, and the
+[validation report](doc/analysis/unscented_filter_validation/README.md) for the
+reference cases and test commands.
+
 ## Planned Features
 
 ### Non-linear Motion Models (CTRV/CTRA)
 Future plans include extending the currently linear Motion Models with non-linear models like CTRV and CTRA.
-
-### Unscented Kalman Filter (UKF)
-Future plans include adding support for Unscented Kalman Filters, alongside the existing EKF and Information Filter.
 
 ### Interacting Multiple Model (IMM) filtering
 Future plans include an IMM wrapper to blend multiple motion models (e.g. straight-line and turning) for objects that switch between driving behaviors.
