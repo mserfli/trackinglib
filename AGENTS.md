@@ -121,7 +121,8 @@ a no-transform fast path.
 - **Member ordering**: static factory methods (e.g. `TryCreate`, `FromLists`) go immediately after
   the rule-of-5 block (ctors/assignment operators/dtor), before any other public methods — they're
   part of the class's construction story and belong next to it, not buried among unrelated behavior.
-- **Formatting**: clang-format shall be used given the `.clang-format` configuration to keep code formatting consistent. Run it before committing.
+- **Formatting.** Before committing, run clang-format 18 using the repository’s `.clang-format`
+  configuration on every new or modified C++ source and header file included in the commit.
 - **Doxygen**: triple-slash `///`, backslash commands, never `@`-style:
   ```cpp
   /// \brief Element read-only access with bounds checking
