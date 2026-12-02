@@ -18,11 +18,14 @@ Constraints below) despite being a research/education target, not a shipped prod
 # Commands
 
 ```bash
-# Configure + build + test (CI does this across g++/clang++ x C++17/20 x Debug/Release)
+# Configure + build + test (CI uses GCC and Clang 18 x C++17/20 x Debug/Release)
 mkdir -p build && cd build
 cmake .. -DCMAKE_CXX_STANDARD=17 -DCMAKE_BUILD_TYPE=Debug
 cmake --build .
 ctest --output-on-failure
+
+# Replay the failed compilation entries from one clang-tidy CI artifact
+python3 scripts/clang_tidy.py replay /path/to/report.json  # from repo root
 
 # Self-contained-header check (every header must compile standalone; CI job "verify-self-contained-headers")
 cmake .. -DBUILD_HEADER_TESTS=ON && cmake --build . --target header_tests && ctest -R "header_test_" --output-on-failure
@@ -171,9 +174,8 @@ Never:
 
 Ask first:
 - Before adding a new external dependency (there are currently exactly two: GoogleTest, tl::expected).
-- Before changing `.clang-format` / `.clang-tidy` — note neither is actually run in CI (verified:
-  no such step in `.github/workflows/`), so nothing upstream will catch a violation either way;
-  compliance is on convention only.
+- Before changing `.clang-format` or `.clang-tidy`. CI runs clang-tidy 18 with `.clang-tidy` and
+  treats every enabled warning as an error. Formatting is enforced by convention.
 - Before removing or renaming a public header — this is a header-only lib consumed via
   `find_package(trackingLib)`, so that's a breaking API change for downstream consumers.
 

@@ -63,12 +63,12 @@ jobs:
     - name: Build coverage report
       run: ./scripts/coverage_report.sh
 
-  build-and-test:
-    runs-on: ubuntu-latest
-
+  clang-tidy-analysis:
+    name: clang-tidy analysis (C++${{ matrix.cxx_standard }}, ${{ matrix.build_type }})
+    runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
-        compiler: [g++, clang++]
         cxx_standard: [17, 20]
         build_type: [Debug, Release]
 
@@ -76,8 +76,61 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
+    - name: Install Clang 18
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-18 clang-tidy-18
+
+    - name: Analyze project sources
+      id: analyze
+      env:
+        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: >-
+        python3 scripts/clang_tidy.py scan
+        --standard ${{ matrix.cxx_standard }} --build-type ${{ matrix.build_type }}
+        --report-dir clang-tidy-report
+
+    - name: Upload clang-tidy report
+      if: ${{ failure() && steps.analyze.outcome == 'failure' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: clang-tidy-${{ matrix.cxx_standard }}-${{ matrix.build_type }}-attempt-${{ github.run_attempt }}
+        path: clang-tidy-report/
+        if-no-files-found: error
+
+  clang-tidy:
+    runs-on: ubuntu-24.04
+    needs: clang-tidy-analysis
+    if: ${{ always() }}
+    steps:
+    - name: Require all clang-tidy configurations to pass
+      env:
+        ANALYSIS_RESULT: ${{ needs.clang-tidy-analysis.result }}
+      run: test "$ANALYSIS_RESULT" = success
+
+  build-and-test:
+    runs-on: ubuntu-24.04
+
+    strategy:
+      matrix:
+        compiler: [g++, clang++]
+        cxx_standard: [17, 20]
+        build_type: [Debug, Release]
+        include:
+          - compiler: g++
+            cxx: g++
+          - compiler: clang++
+            cxx: clang++-18
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Install Clang 18
+      if: ${{ matrix.compiler == 'clang++' }}
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-18
+
     - name: Configure with CMake
-      run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} -DCMAKE_CXX_STANDARD=${{ matrix.cxx_standard }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+      run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_CXX_STANDARD=${{ matrix.cxx_standard }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
 
     - name: Build with CMake
       run: cmake --build build

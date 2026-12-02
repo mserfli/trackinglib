@@ -257,6 +257,30 @@ cmake --build . --target single_linear_object_tracking single_nonlinear_object_t
 - **Tests**: Enable with `-DBUILD_TESTING=ON`
 - **Header Tests**: Enable with `-DBUILD_HEADER_TESTS=ON`
 
+### Static analysis
+
+The **Build and Test** workflow and the development image both use Ubuntu 24.04 and versioned Clang
+18 packages. Rebuild the local image with `docker build --pull -t trackinglib:latest .` and reopen
+the dev container to pick up the pinned toolchain. On Ubuntu 24.04 outside the container, install
+`clang-18`, `clang-tidy-18`, and Python 3.
+
+CI analyzes C++17 and C++20 in Debug and Release. The `clang-tidy` check reports the combined
+result. Download the failed job's artifact containing `report.json` and `analysis.log`, then replay
+the report from a local checkout of the PR:
+
+```bash
+python3 scripts/clang_tidy.py replay /path/to/report.json
+```
+
+Replay configures one CMake build directory and analyzes the compilation entries that failed in CI.
+Run the same command after editing the code. To check a file directly, choose a configuration:
+
+```bash
+python3 scripts/clang_tidy.py scan --standard 17 --build-type Debug --file tests/factory_smoke.cpp
+```
+
+In Codex, invoke `$fix-clang-tidy` with the PR number to repair findings, push fixes, and monitor CI.
+
 ### Documentation
 
 ```bash
