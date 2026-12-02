@@ -1,6 +1,6 @@
 ---
 name: verify-self-contained-headers
-description: In the trackinglib repository, Verify every header under include/trackingLib/ compiles standalone (no prerequisite includes) via the header_tests CMake target. Use when checking that headers compile standalone, after adding or moving a header, or before a PR that touches include/.
+description: In the trackinglib repository, Verify every header under include/trackingLib/ compiles standalone (no prerequisite includes) via the header_tests CMake target. Use when asked to check that headers compile standalone or after adding or moving a header.
 ---
 
 Apply this workflow only in the trackinglib repository. Read its `AGENTS.md`

@@ -48,6 +48,11 @@ doxygen   # from repo root
 
 Branches: `feat/<kebab-case-description>` (e.g. `feat/math-optimization-analysis-and-improvements`).
 
+Use the `$create-pr` skill to open pull requests. PR titles follow
+`<category>(<subject or topic>): <short description> [#<issue-number>]`, with the bracketed
+suffix included when a related GitHub issue is identified. When opening a PR, leave build,
+test, lint, formatting, and standalone-header checks to CI unless local validation is explicitly requested.
+
 # General instructions
 
 - For **symbol lookups** specifically, use `rg` (not `grep`) against `.repo.tags` first — only
