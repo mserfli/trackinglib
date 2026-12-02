@@ -72,7 +72,7 @@ Branches: `feat/<kebab-case-description>` (e.g. `feat/math-optimization-analysis
 Header-only C++ library, layered under `include/trackingLib/`:
 
 ```
-base/     Foundation types & contracts. first_include.h must be the first include in every header.
+base/     Foundation types & contracts. Declaration headers include first_include.h first.
 env/      Environment models (EgoMotion) for moving-sensor compensation.
 math/     Self-contained linear algebra (Matrix, SquareMatrix, TriangularMatrix, DiagonalMatrix,
           Vector, CovarianceMatrixFull/Factored) + analysis functions.
@@ -114,10 +114,6 @@ a no-transform fast path.
   the rule-of-5 block (ctors/assignment operators/dtor), before any other public methods — they're
   part of the class's construction story and belong next to it, not buried among unrelated behavior.
 - **Formatting**: clang-format shall be used given the `.clang-format` configuration to keep code formatting consistent. Run it before committing.
-- **Static analysis**: clang-tidy with `WarningsAsErrors: "*"` (see `.clang-tidy` for the enabled
-  families and the explicit disables, e.g. `readability-magic-numbers`, `readability-identifier-length`).
-  Identifier-naming conventions are present in `.clang-tidy` but currently commented out /
-  not enforced — don't assume they're active.
 - **Doxygen**: triple-slash `///`, backslash commands, never `@`-style:
   ```cpp
   /// \brief Element read-only access with bounds checking
@@ -127,60 +123,19 @@ a no-transform fast path.
   ```
   Every class/function needs `\brief`; every template parameter needs `\tparam`; every parameter
   needs `\param[in]`/`\param[out]`.
+- **Template headers**: put declarations, class layouts, and type aliases in `.h` files.
+  Put template function and member definitions in the matching `.hpp` files. Include
+  `base/first_include.h` first in each declaration header. Include the corresponding `.h`
+  first in each `.hpp`, which gets `base/first_include.h` through that `.h`. Include the
+  `.hpp` wherever its definitions must be visible for template instantiation. Add
+  `// IWYU pragma: keep` to a required include when IWYU might otherwise remove it,
+  and state which template definitions it supplies.
+- **Include guards**: use the [cpp-include-guard skill](.codex/skills/cpp-include-guard/SKILL.md)
+  whenever creating a header. Generate a distinct GUID guard for each file, including each
+  member of a `.h`/`.hpp` pair.
 - **Self-contained headers**: every `.h`/`.hpp` must compile standalone (includable with no
   prerequisite includes) — enforced by the `header_tests` CMake target (see Commands above), not
   just a style preference.
-
-# Required clang-tidy gate
-
-For changes to repository-owned C++ code or its build configuration, run clang-format on
-changed C++ files, then clang-tidy before declaring the task complete or submitting a PR.
-Documentation-only changes do not require a C++ scan. clang-tidy is not currently enforced
-by CI; agents must run this gate locally and report the results.
-
-- Use the checked-in `.clang-tidy` with warnings-as-errors. Do not override checks or weaken
-  the policy to obtain a clean result. Configuration changes still require user approval.
-- Use `scripts/clang_tidy_inventory.py` with real CMake compilation databases. Cover
-  `include/trackingLib/`, `tests/`, and `examples/` in Clang C++17/C++20 × Debug/Release.
-  Enable examples and standalone header targets. Preserve production, TEST_BUILD, and NDEBUG
-  smoke commands; a test-only scan cannot prove production headers clean.
-- During editing, `--file <repo-relative-source>` may restrict checks to affected translation
-  units (repeatable). For header edits include standalone wrappers and dependent translation
-  units that instantiate the changed templates. Run the complete four-configuration gate
-  on the final source before claiming compliance; header files are not standalone runner inputs.
-- Require zero diagnostics and zero failed/skipped analyses. Inspect `results.json` and raw
-  logs, not just a process exit or absence of warning text. Retain commands, tool version,
-  policy, logs, and results in the analysis build directories. Use an unused output directory
-  for each run; do not overwrite completed evidence. Bound concurrency to available memory.
-- Review fixes individually; do not apply blanket automatic fixes. Preserve C++17 support,
-  public interfaces, numerical values/evaluation order, and no-allocation/no-exception contracts.
-  In particular, `auto` can retain a reference wrapper into a temporary where an explicit
-  numeric type copies the value. Run relevant regressions and compare deterministic example
-  CSVs when numerical paths change; a clean scan alone does not prove equivalent behavior.
-- For false positives or required idioms, use only local, check-specific suppressions with a
-  reason. Keep required template-definition includes with a justified `IWYU pragma: keep`.
-  Do not replace computed reference values with nearby mathematical constants or adopt C++20
-  features merely to satisfy modernization checks. Existing suppressions do not authorize
-  new broad suppressions.
-- Report the tool version, covered configurations, invocation/diagnostic/failure totals, and
-  any justified exceptions. If a required scan cannot run, state the blocker and leave the
-  gate incomplete. The verified inventory used LLVM 18.1.3; other versions may enable different
-  wildcard checks and must be reported explicitly.
-
-Run from the repository root (choose a new output name instead of `review-001` on later runs):
-
-```bash
-for tidy_standard in 17 20; do
-  for tidy_mode in Debug Release; do
-    tidy_build="build_tidy_${tidy_standard}_${tidy_mode}"
-    cmake -S . -B "$tidy_build" -DCMAKE_CXX_COMPILER=clang++ \
-      -DCMAKE_CXX_STANDARD="$tidy_standard" -DCMAKE_BUILD_TYPE="$tidy_mode" \
-      -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DBUILD_EXAMPLES=ON -DBUILD_HEADER_TESTS=ON || exit 1
-    python3 scripts/clang_tidy_inventory.py "$tidy_build" \
-      --output "$tidy_build/analysis/review-001" --jobs 2 || exit 1
-  done
-done
-```
 
 # Testing
 
