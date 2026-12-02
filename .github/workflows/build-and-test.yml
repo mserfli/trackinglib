@@ -74,7 +74,7 @@ jobs:
 
       - name: Check C++ formatting
         shell: bash
-        run: git ls-files -z -- '*.cpp' '*.h' '*.hpp' | xargs -0 clang-format-18 --dry-run --Werror
+        run: git ls-files -z -- '*.cpp' '*.h' '*.hpp' | xargs -0 clang-format-18 --dry-run --Werror --
 
   clang-tidy-analysis:
     name: clang-tidy analysis (C++${{ matrix.cxx_standard }}, ${{ matrix.build_type }})
