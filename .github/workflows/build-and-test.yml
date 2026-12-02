@@ -63,6 +63,19 @@ jobs:
     - name: Build coverage report
       run: ./scripts/coverage_report.sh
 
+  clang-format:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install clang-format 18
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-format-18
+
+      - name: Check C++ formatting
+        shell: bash
+        run: git ls-files -z -- '*.cpp' '*.h' '*.hpp' | xargs -0 clang-format-18 --dry-run --Werror
+
   clang-tidy-analysis:
     name: clang-tidy analysis (C++${{ matrix.cxx_standard }}, ${{ matrix.build_type }})
     runs-on: ubuntu-24.04
