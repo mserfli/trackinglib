@@ -259,12 +259,14 @@ cmake --build . --target single_linear_object_tracking single_nonlinear_object_t
 
 ### Static analysis
 
-The **Build and Test** workflow runs clang-tidy 18 for C++17 and C++20 in Debug and Release. The
-`clang-tidy` check reports the combined result. Download the artifact for a failed analysis job
-from the workflow run. It contains `report.json` and `analysis.log`.
+The **Build and Test** workflow and the development image both use Ubuntu 24.04 and versioned Clang
+18 packages. Rebuild the local image with `docker build --pull -t trackinglib:latest .` and reopen
+the dev container to pick up the pinned toolchain. On Ubuntu 24.04 outside the container, install
+`clang-18`, `clang-tidy-18`, and Python 3.
 
-With `clang-18`, `clang-tidy-18`, and Python 3 installed, replay one downloaded report from a local
-checkout of the PR:
+CI analyzes C++17 and C++20 in Debug and Release. The `clang-tidy` check reports the combined
+result. Download the failed job's artifact containing `report.json` and `analysis.log`, then replay
+the report from a local checkout of the PR:
 
 ```bash
 python3 scripts/clang_tidy.py replay /path/to/report.json

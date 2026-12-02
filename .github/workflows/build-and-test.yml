@@ -108,20 +108,29 @@ jobs:
       run: test "$ANALYSIS_RESULT" = success
 
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     strategy:
       matrix:
         compiler: [g++, clang++]
         cxx_standard: [17, 20]
         build_type: [Debug, Release]
+        include:
+          - compiler: g++
+            cxx: g++
+          - compiler: clang++
+            cxx: clang++-18
 
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
 
+    - name: Install Clang 18
+      if: ${{ matrix.compiler == 'clang++' }}
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-18
+
     - name: Configure with CMake
-      run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} -DCMAKE_CXX_STANDARD=${{ matrix.cxx_standard }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+      run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_CXX_STANDARD=${{ matrix.cxx_standard }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
 
     - name: Build with CMake
       run: cmake --build build

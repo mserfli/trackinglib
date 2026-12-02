@@ -5,6 +5,7 @@ The design is accepted. Require the aggregate check in GitHub's branch rules aft
 ## Agreed decisions
 
 - Run clang-tidy in a dedicated matrix in the `Build and Test` workflow for both C++17 and C++20 with Clang, each in Debug and Release. Let all four analysis jobs finish when one fails.
+- Use Ubuntu 24.04 and versioned Clang 18 packages in the development image and CI. The analyzer and replay runner use the versioned executable names.
 - Analyze repository tests, examples, and the standalone header checks for `include/trackingLib/`. Exclude fetched dependency sources from the analysis inputs.
 - Use the checks defined in [`.clang-tidy`](../../.clang-tidy). Its `WarningsAsErrors: "*"` setting makes every reported warning from an enabled check fail the analysis.
 - Publish an artifact for each failed analysis configuration with a JSON report and the original log. Record the analyzed revision, tool versions, configuration, diagnostic locations and check names, and the affected compilation entries. Use repository-relative source paths and paths relative to the build directory for generated files.
