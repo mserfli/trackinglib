@@ -1,5 +1,5 @@
-#ifndef TRACKINGLIB_EXAMPLES_CHECKED_VALUE_H
-#define TRACKINGLIB_EXAMPLES_CHECKED_VALUE_H
+#ifndef BD748012_75B1_4D3B_92BA_BB7239E68CD5
+#define BD748012_75B1_4D3B_92BA_BB7239E68CD5
 
 #include "trackingLib/base/first_include.h" // IWYU pragma: keep
 
@@ -24,4 +24,4 @@ auto checkedValue(tl::expected<T, E> result) -> T
   return std::move(result).value();
 }
 
-#endif // TRACKINGLIB_EXAMPLES_CHECKED_VALUE_H
+#endif // BD748012_75B1_4D3B_92BA_BB7239E68CD5

@@ -4,8 +4,9 @@
     // docker build --no-cache -t trackinglib:latest .
     "image": "trackinglib:latest",
     
-    // 1. Replicates your SSH-agent forwarding
+    // 1. Replicates your SSH-agent forwarding and setup security-opt for proper sandboxing / bubblewrap in codex
     "runArgs": [
+        "--security-opt", "seccomp=unconfined",  
         "--mount", "type=bind,source=/run/host-services/ssh-auth.sock,target=/run/host-services/ssh-auth.sock"
     ],
     "containerEnv": {
@@ -58,5 +59,11 @@
         }
     },
     // CRITICAL: This runs every time the container is created
-    "postCreateCommand": "bash .devcontainer/setup.sh"
+    "postCreateCommand": "bash ${containerWorkspaceFolder}/.devcontainer/setup.sh",
+    
+    // CRITICAL: This runs every time the container is started
+    "postStartCommand": "bash ${containerWorkspaceFolder}/.devcontainer/start_headroom.sh",
+
+    // CRITICAL: This runs every time the container is attached to
+    "postAttachCommand": "bash ${containerWorkspaceFolder}/.devcontainer/start_headroom.sh"
 }

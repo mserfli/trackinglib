@@ -1,5 +1,5 @@
-#ifndef D4E5F6A7_9B0C_4D1E_C2F3_4A5B6C7D8E9F
-#define D4E5F6A7_9B0C_4D1E_C2F3_4A5B6C7D8E9F
+#ifndef CAB0C214_490A_48F8_9E7D_55FD4A204473
+#define CAB0C214_490A_48F8_9E7D_55FD4A204473
 
 #include "base/first_include.h" // IWYU pragma: keep
 #include "motion/state_def_traits.h"
@@ -217,4 +217,4 @@ TEST_REMOVE_PROTECTED:
 } // namespace observation
 } // namespace tracking
 
-#endif // D4E5F6A7_9B0C_4D1E_C2F3_4A5B6C7D8E9F
+#endif // CAB0C214_490A_48F8_9E7D_55FD4A204473

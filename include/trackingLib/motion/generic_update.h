@@ -1,5 +1,5 @@
-#ifndef F6A7B8C9_1D2E_4F3A_E4B5_6C7D8E9F0A1B
-#define F6A7B8C9_1D2E_4F3A_E4B5_6C7D8E9F0A1B
+#ifndef CAF41018_5B52_4E40_B5BE_5F79BC76BF8C
+#define CAF41018_5B52_4E40_B5BE_5F79BC76BF8C
 
 #include "base/first_include.h" // IWYU pragma: keep
 #include "env/ego_motion.h"
@@ -131,4 +131,4 @@ private:
 } // namespace motion
 } // namespace tracking
 
-#endif // F6A7B8C9_1D2E_4F3A_E4B5_6C7D8E9F0A1B
+#endif // CAF41018_5B52_4E40_B5BE_5F79BC76BF8C
