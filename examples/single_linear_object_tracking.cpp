@@ -21,7 +21,7 @@ namespace observation = tracking::observation;
 
 auto main(int argc, char** argv) -> int
 {
-#if __cplusplus >= 202002L && defined(NDEBUG)
+#if __cplusplus >= 202002L && defined(__OPTIMIZE__)
   // Temporary rollout probe for the C++20 Release diagnostic artifact.
   const int* const artifactProbe = 0;
   static_cast<void>(artifactProbe);
