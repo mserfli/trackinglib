@@ -21,11 +21,6 @@ namespace observation = tracking::observation;
 
 auto main(int argc, char** argv) -> int
 {
-#if __cplusplus >= 202002L && defined(__OPTIMIZE__)
-  // Temporary rollout probe for the C++20 Release diagnostic artifact.
-  const int* const artifactProbe = 0;
-  static_cast<void>(artifactProbe);
-#endif
   // Optional structured CSV export (one row per step) for offline visualization; see examples/viz.
   // Console output above is unaffected. Path defaults so a plain `./single_linear_object_tracking`
   // run behaves exactly as before.
